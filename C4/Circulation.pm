@@ -1342,8 +1342,9 @@ sub CanBookBeIssued {
 
         # Booked to another patron
         else {
-            # Booking starts before due date, reduce loan?
-            if ( $now < $booking_start && $duedate > $booking_start ) {
+            # Booking not started yet, so the loan runs into it or its lead
+            # period: reduce loan?
+            if ( $now < $booking_start ) {
                 $needsconfirmation{'BOOKED_TO_ANOTHER'} = $booking;
             }
 

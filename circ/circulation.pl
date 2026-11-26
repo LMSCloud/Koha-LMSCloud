@@ -230,6 +230,9 @@ if ( $onsite_checkout && !$duedatespec_allow ) {
 my $reduced_datedue = $query->param('reduceddue');
 if ($reduced_datedue) {
     $datedue = dt_from_string($reduced_datedue);
+
+    # The reduced due date is picked without a time, so it ends the day
+    $datedue->set( hour => 23, minute => 59 ) if $datedue->hour == 0 && $datedue->minute == 0;
 }
 
 my $inprocess = ( @$barcodes == 0 ) ? '' : $query->param('inprocess');
@@ -512,10 +515,12 @@ if ( @$barcodes && $op eq 'cud-checkout' ) {
                                 branchcode => "*"
                             }
                         );
-                        my $preparation_period = $rule ? $rule->rule_value : 1;
-                        my $reduceddue = dt_from_string( $$needsconfirmation{$needsconfirmation_key}->start_date )
+                        my $preparation_period = $rule && $rule->rule_value ? $rule->rule_value : 0;
 
-                            ->subtract( days => $preparation_period );
+                        # The item must be back before the lead period, which
+                        # Koha::Item->find_booking adds to the due date
+                        my $reduceddue = dt_from_string( $$needsconfirmation{$needsconfirmation_key}->start_date )
+                            ->subtract( days => $preparation_period + 1 );
                         $template_params->{reduceddue} = $reduceddue;
                     }
                     next
