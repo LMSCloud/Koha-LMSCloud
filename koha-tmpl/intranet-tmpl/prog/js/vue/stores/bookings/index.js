@@ -569,6 +569,50 @@ function useValidationSection({ status, data, draft, availability }) {
         }
     );
 
+    /**
+     * Whether the specifically selected item is free for the whole range;
+     * true when no item is selected or the range is incomplete.
+     *
+     * @param {string|Date} start Range start.
+     * @param {string|Date} end Range end.
+     * @returns {boolean}
+     */
+    function selectedItemFitsRange(start, end) {
+        const itemId = draft.bookingItemId.value;
+        if (!itemId || !start || !end) return true;
+        return (
+            itemsAvailableForPeriod(
+                availability.unavailableByDate.value,
+                [{ item_id: itemId }],
+                start,
+                end
+            ).length > 0
+        );
+    }
+
+    // A range picked for one item can be taken for another: say so as soon
+    // as the item (or what decides its availability) changes, instead of
+    // only failing when the booking is submitted
+    watch(
+        [
+            () => draft.bookingItemId.value,
+            () => draft.pickupLibraryId.value,
+            () => draft.bookingItemtypeId.value,
+            availability.unavailableByDate,
+        ],
+        () => {
+            const [start, end] = draft.selectedDateRange.value || [];
+            if (!selectedItemFitsRange(start, end)) {
+                status.setError(
+                    $__(
+                        "The selected item is not available for the whole booking period - choose other dates or another item"
+                    ),
+                    "selected_item_unavailable"
+                );
+            }
+        }
+    );
+
     // Synthesize a "no items available" error when the draft is
     // otherwise complete but the constraint pipeline yields zero
     // bookable items. The watcher also clears its own message once the
@@ -639,6 +683,15 @@ function useValidationSection({ status, data, draft, availability }) {
      */
     function resolveItemForPeriod({ start, end }) {
         if (draft.bookingItemId.value) {
+            if (!selectedItemFitsRange(start, end)) {
+                status.setError(
+                    $__(
+                        "The selected item is not available for the whole booking period - choose other dates or another item"
+                    ),
+                    "selected_item_unavailable"
+                );
+                return { ok: false };
+            }
             return {
                 ok: true,
                 item_id: draft.bookingItemId.value,
