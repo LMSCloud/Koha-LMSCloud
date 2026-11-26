@@ -2,6 +2,7 @@ import {
     getBookingMarkersForDate,
     getDateFeedbackMessage,
     getDayDetailsItemMarkers,
+    getLoanBoundaryLabel,
 } from "@koha-vue/lib/booking/markers.js";
 
 // Regression coverage for a live bug: getDateFeedbackMessage used to
@@ -172,5 +173,40 @@ describe("getDayDetailsItemMarkers", () => {
         expect(
             getDayDetailsItemMarkers(markers, ["1", "2", "3"]).map(m => m.item)
         ).to.deep.equal(["3"]);
+    });
+});
+
+describe("getLoanBoundaryLabel", () => {
+    const rules = [{ issuelength: 14, renewalperiod: 7, renewalsallowed: 2 }];
+    const start = "2026-12-01";
+
+    it("names the end of the loan and of each renewal", () => {
+        expect(getLoanBoundaryLabel("2026-12-15", start, rules)).to.equal(
+            "End of the loan period"
+        );
+        expect(getLoanBoundaryLabel("2026-12-22", start, rules)).to.equal(
+            "End of the loan period with one renewal"
+        );
+        expect(getLoanBoundaryLabel("2026-12-29", start, rules)).to.equal(
+            "End of the loan period with 2 renewals"
+        );
+    });
+
+    it("leaves other days and missing rules alone", () => {
+        expect(getLoanBoundaryLabel("2026-12-16", start, rules)).to.equal(null);
+        expect(getLoanBoundaryLabel("2027-01-05", start, rules)).to.equal(null);
+        expect(getLoanBoundaryLabel("2026-12-15", start, null)).to.equal(null);
+    });
+
+    it("is what the hint says while the end date is picked", () => {
+        const feedback = getDateFeedbackMessage(new Date(2026, 11, 15), {
+            isDisabled: false,
+            selectedDateRange: [new Date(2026, 11, 1)],
+            circulationRules: rules,
+        });
+        expect(feedback).to.deep.equal({
+            message: "End of the loan period",
+            variant: "info",
+        });
     });
 });
