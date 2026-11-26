@@ -124,6 +124,7 @@
         let getLocationOptions = [];
         let getItemTypeOptions = [];
     </script>
+    [% INCLUDE 'bookings-additional-fields-data.inc' %]
     [% Asset.js("js/bookings/common.js") | $raw %]
     [% Asset.js("js/bookings-common.js", type => "module") | $raw %]
     <script>

@@ -1297,6 +1297,7 @@
     [% Asset.js("js/members-menu.js") | $raw %]
     [% Asset.js("js/checkouts.js") | $raw %]
     [% Asset.js("js/extend_booking_modal.js") | $raw %]
+    [% INCLUDE 'bookings-additional-fields-data.inc' %]
     [% Asset.js("js/bookings/common.js") | $raw %]
     [% Asset.js("js/tables/bookings.js") | $raw %]
     [% Asset.js("js/recalls.js") | $raw %]

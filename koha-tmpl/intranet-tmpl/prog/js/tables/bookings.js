@@ -51,6 +51,14 @@ $(document).ready(function () {
      * @returns {Promise<{fieldTypes: Object, authorisedValues: Object}>}
      */
     function loadAdditionalFields() {
+        // Template data, see bookings-additional-fields-data.inc: the API
+        // below needs manage_additional_fields
+        if (window.bookingAdditionalFieldsData) {
+            additional_fields_loading ??= Promise.resolve(
+                window.bookingAdditionalFieldsData
+            );
+            return additional_fields_loading;
+        }
         if (typeof AdditionalFields === "undefined") {
             additional_fields_loading ??= Promise.resolve({
                 fieldTypes: {},

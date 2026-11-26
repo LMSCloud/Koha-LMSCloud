@@ -80,6 +80,16 @@ export function initializeBookingExtendedAttributes() {
     /** @type {any} */
     let authorised_values;
 
+    // Template data, see bookings-additional-fields-data.inc: the API below
+    // needs manage_additional_fields
+    const data = /** @type {any} */ (window)["bookingAdditionalFieldsData"];
+    if (data) {
+        return Promise.resolve({
+            extended_attribute_types: data.fieldTypes,
+            authorised_values: data.authorisedValues,
+        });
+    }
+
     return additionalFields()
         .fetchAndProcessExtendedAttributes("booking")
         .then((/** @type {any} */ types) => {

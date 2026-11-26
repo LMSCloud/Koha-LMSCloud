@@ -839,6 +839,7 @@
         [% Asset.js("js/additional-fields.js") | $raw %]
         [% Asset.js("js/cancel_booking_modal.js") | $raw %]
         [% Asset.js("js/extend_booking_modal.js") | $raw %]
+        [% INCLUDE 'bookings-additional-fields-data.inc' %]
         [% Asset.js("js/bookings/common.js") | $raw %]
         [% Asset.js("js/tables/bookings.js") | $raw %]
     [% END %]
@@ -867,47 +868,39 @@
                     }
                 }
             } else {
-                var Node=me.parentNode.nextSibling;
-                while (Node.nodeName!="TD"){Node=Node.nextSibling}
-                var Nodes=Node.childNodes;
-                for (var i=0;i<Nodes.length;i++){
-                    if (Nodes[i].nodeName=="INPUT" && Nodes[i].getAttribute("type")=="checkbox"){
-                      Nodes[i].checked=false;
+                var Node = me.parentNode.nextSibling;
+                while (Node.nodeName != "TD") {
+                    Node = Node.nextSibling;
+                }
+                var Nodes = Node.childNodes;
+                for (var i = 0; i < Nodes.length; i++) {
+                    if (Nodes[i].nodeName == "INPUT" && Nodes[i].getAttribute("type") == "checkbox") {
+                        Nodes[i].checked = false;
                     }
-               }
+                }
             }
         }
 
         $(document).ready(function () {
-            $("#finesholdsissues a[data-bs-toggle='tab']").on(
-                "shown.bs.tab",
-                function (e) {
-                    var oTable = $(
-                        "div.dt-container > table",
-                        $(e.target.hash)
-                    ).DataTable();
-                    if (oTable.length > 0) {
-                        oTable.columns().adjust();
-                    }
+            $("#finesholdsissues a[data-bs-toggle='tab']").on("shown.bs.tab", function (e) {
+                var oTable = $("div.dt-container > table", $(e.target.hash)).DataTable();
+                if (oTable.length > 0) {
+                    oTable.columns().adjust();
                 }
-            );
+            });
 
             $("#view_restrictions").on("click", function () {
                 $("#reldebarments-tab").click();
             });
 
             $("#view_guarantees_finesandcharges").on("click", function () {
-                bootstrap.Tab
-                    .getOrCreateInstance(
-                        document.getElementById("guarantees_finesandcharges-tab")
-                    )
-                    .show();
+                bootstrap.Tab.getOrCreateInstance(document.getElementById("guarantees_finesandcharges-tab")).show();
             });
 
             $("#cancellation-reason").comboBox({
-                displayProperty: 'name',
+                displayProperty: "name",
                 placeholder: _("Select or type a reason"),
-                context: 'modal',
+                context: "modal",
             });
         });
     </script>
