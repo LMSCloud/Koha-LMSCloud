@@ -87,7 +87,7 @@
             });
             var bookings = $.ajax({
                 url: '/api/v1/biblios/%s/bookings?_per_page=-1'.format(biblionumber),
-                headers: { 'x-koha-embed': 'patron' },
+                headers: { 'x-koha-embed': 'patron,extended_attributes' },
                 dataType: 'json',
                 type: 'GET',
             });
@@ -120,6 +120,7 @@
                             booking: booking.booking_id,
                             patron: booking.patron_id,
                             pickup_library: booking.pickup_library_id,
+                            extended_attributes: (booking.extended_attributes || []).filter(a => a.record_id == booking.booking_id).map(a => ({ field_id: a.field_id, value: a.value })),
                             start: $toDisplayDate(startServerTz),
                             end: $toDisplayDate(endServerTz),
                             content: !isActive ? `<s>${patronContent}</s>` : patronContent,
@@ -187,6 +188,7 @@
                                     start_date: startDate,
                                     end_date: endDate,
                                     item_type_id: data.item_type_id,
+                                    extended_attributes: data.extended_attributes,
                                 });
                             }
 
@@ -245,7 +247,7 @@
                     ajax: {
                         url: bookings_table_url,
                     },
-                    embed: ["item", "item.checkout", "patron", "pickup_library"],
+                    embed: ["item", "item.checkout", "patron", "pickup_library", "extended_attributes"],
                     createdRow: function (row, data) {
                         BookingsTable.highlightRow(data, row);
                     },

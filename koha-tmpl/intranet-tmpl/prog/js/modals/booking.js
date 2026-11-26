@@ -227,12 +227,14 @@
         // Additional fields ride on the trigger as a JSON string
         const extendedAttributes =
             source.extended_attributes ?? source.extendedAttributes ?? null;
-        if (extendedAttributes != null) {
-            targetIsland.extendedAttributes =
-                typeof extendedAttributes === "string"
-                    ? JSON.parse(extendedAttributes || "[]")
-                    : extendedAttributes;
-        }
+        // A trigger without them leaves the values unknown, not those of the
+        // previously opened booking
+        targetIsland.extendedAttributes =
+            extendedAttributes == null
+                ? null
+                : typeof extendedAttributes === "string"
+                  ? JSON.parse(extendedAttributes || "[]")
+                  : extendedAttributes;
 
         if (biblionumber) {
             targetIsland.biblionumber = biblionumber;

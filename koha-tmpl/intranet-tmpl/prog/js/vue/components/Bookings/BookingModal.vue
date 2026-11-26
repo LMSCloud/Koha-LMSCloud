@@ -125,7 +125,7 @@ const props = withDefaults(
         submitUrl?: string;
         dateRangeConstraint?: DateRangeConstraintType;
         showAdditionalFields?: boolean;
-        extendedAttributes?: unknown[];
+        extendedAttributes?: unknown[] | null;
         extendedAttributeTypes?: Record<string, unknown> | null;
         authorizedValues?: Record<string, unknown> | null;
         customDateRangeFormula?:

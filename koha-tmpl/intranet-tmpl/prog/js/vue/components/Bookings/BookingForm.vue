@@ -126,7 +126,7 @@ const props = withDefaults(
         submitUrl?: string;
         dateRangeConstraint?: DateRangeConstraintType;
         showAdditionalFields?: boolean;
-        extendedAttributes?: unknown[];
+        extendedAttributes?: unknown[] | null;
         extendedAttributeTypes?: Record<string, unknown> | null;
         authorizedValues?: Record<string, unknown> | null;
         customDateRangeFormula?:
@@ -220,6 +220,9 @@ const hasAdditionalFields = computed(() => {
     if (!props.showAdditionalFields) return false;
     const types = props.extendedAttributeTypes;
     if (!types) return false;
+    // Editing without the stored values would show empty fields and save
+    // them over the stored ones
+    if (props.bookingId && props.extendedAttributes == null) return false;
     // An installation with no booking fields defined sends an empty
     // collection, which must not raise an empty step
     return Array.isArray(types)
@@ -396,10 +399,13 @@ async function handleSubmit(event: Event): Promise<void> {
         pickup_library_id: selectedPickupLibraryId.value,
         biblio_id: props.biblionumber,
         patron_id: bookingPatron.value?.patron_id,
-        extended_attributes: additionalFieldsInstance.value
-            ? additionalFieldsInstance.value.getValues()
-            : [],
     };
+    // Without rendered fields the values are unknown, and an empty list would
+    // delete the stored ones on edit; leaving the key out keeps them
+    if (additionalFieldsInstance.value) {
+        bookingData.extended_attributes =
+            additionalFieldsInstance.value.getValues();
+    }
 
     const itemAssignment = store.resolveItemForPeriod({
         start: localStart,

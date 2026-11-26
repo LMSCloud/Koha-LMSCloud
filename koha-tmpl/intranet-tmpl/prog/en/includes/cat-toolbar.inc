@@ -299,6 +299,8 @@
             [% INCLUDE 'modals/booking/button-place.inc' %]
         [% END %]
         [%# The island also defines window.openBookingModal, which bookings/list.tt needs for editing existing bookings even when no item is currently bookable — do not gate it on bookable items. %]
+        [%# The modal renders its additional fields with AdditionalFields, which no page including this toolbar loads %]
+        [% Asset.js("js/additional-fields.js") | $raw %]
         [% INCLUDE 'modals/booking/island.inc' %]
     [% END %]
 
