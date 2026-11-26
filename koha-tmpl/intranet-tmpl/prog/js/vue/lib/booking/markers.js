@@ -110,6 +110,35 @@ export function getBookingMarkersForDate(
 }
 
 /**
+ * The booked and checked-out markers of one day, one per item, for the
+ * day-details panel.
+ *
+ * An item can be unavailable for more than one reason on the same day, for
+ * example an issued booking and its own checkout; counting markers would list
+ * the item twice and report more items booked than there are.
+ *
+ * @template {{type: string, item: string}} M
+ * @param {M[]} markers Markers of the day (getBookingMarkersForDate).
+ * @param {Array<import('./types/bookings.d.ts').Id>} relevantItemIds Items in the current selection scope.
+ * @returns {M[]} The first booked/checked-out marker of each relevant item.
+ */
+export function getDayDetailsItemMarkers(markers, relevantItemIds) {
+    const relevant = new Set((relevantItemIds || []).map(String));
+    const seen = new Set();
+    return (markers || []).filter(marker => {
+        if (marker.type !== "booked" && marker.type !== "checked-out") {
+            return false;
+        }
+        const item = String(marker.item);
+        if (!relevant.has(item) || seen.has(item)) {
+            return false;
+        }
+        seen.add(item);
+        return true;
+    });
+}
+
+/**
  * Contextual hover feedback messages for booking calendar dates.
  *
  * Generates user-facing messages explaining why a date is disabled

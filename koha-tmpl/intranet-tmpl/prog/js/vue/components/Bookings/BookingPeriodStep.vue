@@ -178,6 +178,7 @@ import { $__ } from "@koha-vue/i18n";
 import { formatApiError } from "@fetch/api-error";
 import {
     getBookingMarkersForDate,
+    getDayDetailsItemMarkers,
     getDateFeedbackMessage,
     getMarkerDescription,
 } from "../../lib/booking/markers.js";
@@ -871,12 +872,7 @@ function onDayHover(payload: {
     // outside the current selection scope (a different item type, or a
     // specific item nobody picked) shouldn't inflate either number.
     const relevantIds = relevantItemIds.value;
-    const relevantIdSet = new Set(relevantIds);
-    const dayDetailMarkers = markers.filter(
-        m =>
-            (m.type === "booked" || m.type === "checked-out") &&
-            relevantIdSet.has(m.item)
-    );
+    const dayDetailMarkers = getDayDetailsItemMarkers(markers, relevantIds);
     updateDayDetailsPanel(dayDetailMarkers, relevantIds.length);
 
     if (!payload.element || dayDetailMarkers.length === 0) {
