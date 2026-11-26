@@ -1,4 +1,8 @@
-import { getDateFeedbackMessage } from "@koha-vue/lib/booking/markers.js";
+import {
+    getBookingMarkersForDate,
+    getDateFeedbackMessage,
+    getDayDetailsItemMarkers,
+} from "@koha-vue/lib/booking/markers.js";
 
 // Regression coverage for a live bug: getDateFeedbackMessage used to
 // re-derive leadDays/trailDays/maxPeriod from a raw circulation-rule
@@ -115,5 +119,58 @@ describe("getDateFeedbackMessage - lead time from today", () => {
         expect(feedback.message).to.equal(
             "Cannot select: insufficient lead time (2 days required before start)"
         );
+    });
+});
+
+describe("getDayDetailsItemMarkers", () => {
+    const items = [
+        { item_id: 1, external_id: "BC1" },
+        { item_id: 2, external_id: "BC2" },
+        { item_id: 3, external_id: "BC3" },
+    ];
+
+    it("lists an item booked and checked out on the same day once", () => {
+        // An issued booking and its own checkout
+        const unavailableByDate = {
+            "2026-12-09": { 1: ["booking", "checkout"], 2: ["checkout"] },
+        };
+        const markers = getBookingMarkersForDate(
+            unavailableByDate,
+            "2026-12-09",
+            items
+        );
+
+        const details = getDayDetailsItemMarkers(markers, [1, 2, 3]);
+
+        expect(details.map(m => m.item)).to.deep.equal(["1", "2"]);
+    });
+
+    it("never counts more items than are in scope", () => {
+        const unavailableByDate = {
+            "2026-12-09": {
+                1: ["booking", "checkout"],
+                2: ["booking", "checkout"],
+                3: ["booking"],
+            },
+        };
+        const markers = getBookingMarkersForDate(
+            unavailableByDate,
+            "2026-12-09",
+            items
+        );
+
+        expect(getDayDetailsItemMarkers(markers, [1, 2])).to.have.length(2);
+    });
+
+    it("leaves out buffer and holiday markers", () => {
+        const markers = [
+            { type: "lead", item: "1" },
+            { type: "holiday", item: "2" },
+            { type: "booked", item: "3" },
+        ];
+
+        expect(
+            getDayDetailsItemMarkers(markers, ["1", "2", "3"]).map(m => m.item)
+        ).to.deep.equal(["3"]);
     });
 });
