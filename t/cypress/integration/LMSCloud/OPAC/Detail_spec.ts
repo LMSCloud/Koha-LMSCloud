@@ -235,4 +235,29 @@ describe("LMSCloud OPAC detail", () => {
             .closest(".vis-item")
             .should("have.class", "vis-readonly");
     });
+
+    it("asks for the item type only when the bookable items have several", function () {
+        cy.set_syspref("OPACBookings", 1);
+        opacLogin(this.patron);
+
+        // Both items have the same type
+        visitDetail();
+        cy.get("[data-booking-modal]").first().click();
+        cy.get("#booking_period").should("exist");
+        cy.get("#booking_itemtype").should("not.exist");
+
+        // Make the second item another type
+        cy.task("query", {
+            sql: "SELECT itemtype FROM itemtypes WHERE itemtype <> ? LIMIT 1",
+            values: [this.biblio.item_type.item_type_id],
+        }).then(rows =>
+            cy.task("query", {
+                sql: "UPDATE items SET itype = ? WHERE itemnumber = ?",
+                values: [rows[0].itemtype, this.biblio.items[1].item_id],
+            })
+        );
+        visitDetail();
+        cy.get("[data-booking-modal]").first().click();
+        cy.get("#booking_itemtype").should("exist");
+    });
 });
