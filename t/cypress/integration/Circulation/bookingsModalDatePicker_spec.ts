@@ -909,14 +909,24 @@ describe("Booking Modal Date Picker Tests", () => {
 
         // T+17 is a Saturday: its outward band half is the 2.5px to the
         // grid edge, not the 5px that bridges to a neighbouring cell.
+        // LMSCloud: lmscloud-booking-calendar.css makes the cells touch, so
+        // the bands need no bridging shadows there
+        const lmsCalendar = $day =>
+            !!$day[0].ownerDocument.querySelector(
+                'link[href*="lmscloud-booking-calendar"]'
+            );
         getDateByISO(isoDay(16)).should($day => {
             expect(getComputedStyle($day[0]).boxShadow).to.match(
-                /-5px 0px 0px 0px, .* 5px 0px 0px 0px$/
+                lmsCalendar($day)
+                    ? /^none$/
+                    : /-5px 0px 0px 0px, .* 5px 0px 0px 0px$/
             );
         });
         getDateByISO(isoDay(17)).should($day => {
             expect(getComputedStyle($day[0]).boxShadow).to.match(
-                /-5px 0px 0px 0px, .* 2\.5px 0px 0px 0px$/
+                lmsCalendar($day)
+                    ? /^none$/
+                    : /-5px 0px 0px 0px, .* 2\.5px 0px 0px 0px$/
             );
         });
 
