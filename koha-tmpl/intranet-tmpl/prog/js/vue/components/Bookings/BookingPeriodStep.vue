@@ -854,6 +854,7 @@ function onDayHover(payload: {
             maxPeriod: bufferConfig.value.maxPeriod,
             unavailableByDate: store.unavailableByDate,
             holidays: holidays.value || [],
+            circulationRules: store.circulationRules,
         });
         updateFeedbackBar(feedback);
         hasFeedback = !!feedback;

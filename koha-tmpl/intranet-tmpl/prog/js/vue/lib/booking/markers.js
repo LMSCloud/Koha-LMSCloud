@@ -171,6 +171,7 @@ export function getDayDetailsItemMarkers(markers, relevantItemIds) {
  * @param {number} [context.maxPeriod] - Effective max booking period
  * @param {Object} context.unavailableByDate - Unavailability map from store
  * @param {string[]} [context.holidays] - Holiday date strings (YYYY-MM-DD)
+ * @param {Object|Object[]|null} [context.circulationRules] - Effective rules, to name loan end days
  * @returns {{ message: string, variant: "info"|"warning"|"danger" } | null}
  */
 export function getDateFeedbackMessage(date, context) {
@@ -207,8 +208,53 @@ export function getDateFeedbackMessage(date, context) {
         return { message: reason, variant: "danger" };
     }
 
+    // The bold days while picking the end: say which loan end they are
+    if (isSelectingEnd) {
+        const loanEnd = getLoanBoundaryLabel(
+            d,
+            selectedDateRange[0],
+            context.circulationRules
+        );
+        if (loanEnd) return { message: loanEnd, variant: "info" };
+    }
+
     const info = getEnabledInfo({ isSelectingStart, isSelectingEnd });
     return info ? { message: info, variant: "info" } : null;
+}
+
+/**
+ * Name the loan end a day marks, counted from the booking start like the
+ * calendar's bold loan-boundary days: the end of the loan period, and the
+ * end after each allowed renewal.
+ *
+ * @param {Date|import('dayjs').Dayjs|string} date The day.
+ * @param {Date|import('dayjs').Dayjs|string|null|undefined} start Booking start.
+ * @param {Object|Object[]|null|undefined} circulationRules Effective rules (issuelength, renewalperiod, renewalsallowed).
+ * @returns {string|null} The label, or null when the day is no loan end.
+ */
+export function getLoanBoundaryLabel(date, start, circulationRules) {
+    if (!date || !start || !circulationRules) return null;
+    const rules =
+        (Array.isArray(circulationRules)
+            ? circulationRules[0]
+            : circulationRules) ?? {};
+    const issuelength = parseInt(rules.issuelength) || 0;
+    if (issuelength <= 0) return null;
+
+    const day = toDay(date);
+    const loanEnd = toDay(start).add(issuelength, "day");
+    if (day.isSame(loanEnd, "day")) return $__("End of the loan period");
+
+    const renewalperiod = parseInt(rules.renewalperiod) || 0;
+    const renewalsallowed = parseInt(rules.renewalsallowed) || 0;
+    for (let k = 1; k <= renewalsallowed && renewalperiod > 0; k++) {
+        if (day.isSame(loanEnd.add(k * renewalperiod, "day"), "day")) {
+            return k === 1
+                ? $__("End of the loan period with one renewal")
+                : $__("End of the loan period with %s renewals").format(k);
+        }
+    }
+    return null;
 }
 
 /**
