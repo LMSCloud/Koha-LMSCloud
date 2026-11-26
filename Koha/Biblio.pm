@@ -900,15 +900,16 @@ sub biblioitem {
 
 =head3 bookings
 
-  my $bookings = $item->bookings();
+  my $bookings = $biblio->bookings( $params, $attributes );
 
-Returns the bookings attached to this biblio.
+Returns the bookings attached to this biblio, filtered by the optional search
+parameters and attributes.
 
 =cut
 
 sub bookings {
-    my ( $self, $params ) = @_;
-    my $bookings_rs = $self->_result->bookings->search($params);
+    my ( $self, $params, $attributes ) = @_;
+    my $bookings_rs = $self->_result->bookings->search( $params, $attributes );
     return Koha::Bookings->_new_from_dbic($bookings_rs);
 }
 
