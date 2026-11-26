@@ -341,6 +341,20 @@ body .booking-calendar-placeholder.booking-calendar-placeholder--error {
     color: hsl(354, 45%, 38%);
 }
 
+/* The selected patron stays on one line, so picking one with a long name
+   doesn't push the rest of the form down */
+body .booking-form .vs__selected-options {
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+body .booking-form .vs__selected {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
 /* The active constraints: a row of small outlined tags instead of an info
    box */
 body .booking-constraint-info.alert {
@@ -371,6 +385,54 @@ body .booking-constraint-info.alert li {
     background: #fff;
     font-size: 0.8125rem;
     line-height: 1.4;
+}
+
+/* Desktop: the staff modal gets wider. Patron and pickup/item on the left,
+   the booking period on the right, additional fields across the full width
+   below, so the visual order follows the DOM and focus order (steps 1 to 4).
+   Phones and narrow windows keep the single column; the OPAC modal
+   (modal-md, no patron or item steps) is left alone */
+@media (min-width: 1200px) {
+    body #booking-modal-mount .modal-dialog.modal-lg {
+        max-width: 1140px;
+    }
+
+    body .modal-lg .booking-form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+        grid-template-rows: auto auto 1fr auto;
+        column-gap: 2rem;
+        align-items: start;
+    }
+
+    body .modal-lg .booking-form > .step-block {
+        grid-column: 1;
+    }
+
+    body .modal-lg .booking-form > .step-block:has(.booking-calendar-wrapper) {
+        grid-column: 2;
+        grid-row: 1 / span 3;
+    }
+
+    body
+        .modal-lg
+        .booking-form
+        > .step-block:has(.booking-calendar-wrapper)
+        ~ .step-block {
+        grid-column: 1 / -1;
+        grid-row: 4;
+    }
+
+    body .modal-lg .booking-form > hr {
+        display: none;
+    }
+
+    /* The booking period column is as tall before the calendar appears as
+       after (constraint tags, input, legend, six week rows, footer at the
+       fixed 1140px modal width), so the additional fields below don't jump */
+    body .modal-lg .booking-form > .step-block:has(.booking-calendar-wrapper) {
+        min-height: 588px;
+    }
 }
 
 /* The OPAC sets every placeholder italic and right-aligned, which runs the
