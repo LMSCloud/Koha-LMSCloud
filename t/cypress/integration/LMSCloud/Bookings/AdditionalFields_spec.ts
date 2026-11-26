@@ -1,6 +1,7 @@
 /**
  * Booking additional fields in the staff booking modal on the record pages,
- * which include the modal through the catalogue toolbar.
+ * which include the modal through the catalogue toolbar, and in the
+ * bookings tables.
  */
 
 const dayjs = require("dayjs");
@@ -9,9 +10,11 @@ describe("LMSCloud booking additional fields on record pages", () => {
     beforeEach(function () {
         cy.login();
         cy.title().should("eq", "Koha staff interface");
+        const field_name = `Cypress note ${Date.now()}`;
+        cy.wrap(field_name).as("field_name");
         cy.task("query", {
             sql: "INSERT INTO additional_fields (tablename, name) VALUES ('bookings', ?)",
-            values: [`Cypress note ${Date.now()}`],
+            values: [field_name],
         }).then(result => cy.wrap(result.insertId).as("field_id"));
         cy.task("insertSampleBiblio", {
             item_count: 1,
@@ -88,5 +91,19 @@ describe("LMSCloud booking additional fields on record pages", () => {
 
         cy.get("[data-booking-modal]").first().click();
         cy.get(`#extended_attribute_${this.field_id}`).should("exist");
+    });
+
+    it("names the fields in the bookings table without the field types API", function () {
+        // The API needs manage_additional_fields; the table must not depend on it
+        cy.intercept("GET", "**/api/v1/extended_attribute_types*").as("types");
+        cy.visit(
+            `/cgi-bin/koha/members/moremember.pl?borrowernumber=${this.objects.patron.patron_id}#bookings_panel`
+        );
+
+        cy.get("#bookings_table tbody").should(
+            "contain",
+            `${this.field_name}: seminar`
+        );
+        cy.get("@types.all").should("have.length", 0);
     });
 });
