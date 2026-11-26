@@ -11,6 +11,8 @@
         [%# The OPAC form carries no patron, item or pickup selects, so it needs
             none of the staff modal's width %]
         size="md"
+        [%# Mixed item types: the patron picks book or DVD; one type needs no choice %]
+        show-item-type-select-when-mixed
         submit-type="form-submission"
         submit-url="/cgi-bin/koha/opac-bookings.pl"
         date-range-constraint="[% (Koha.Preference('OPACBookingDateRangeConstraint') || 'issuelength_with_renewals') | html %]"

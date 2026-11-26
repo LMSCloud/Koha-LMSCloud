@@ -7,7 +7,9 @@
                     ? $__("Select pickup location and item type or item")
                     : showPickupLocationSelect
                       ? $__("Select pickup location")
-                      : ""
+                      : showItemTypeSelect
+                        ? $__("Select item type")
+                        : ""
             }}
         </legend>
 
@@ -62,7 +64,10 @@
             </span>
         </div>
 
-        <div v-if="showItemDetailsSelects" class="form-group">
+        <div
+            v-if="showItemDetailsSelects || showItemTypeSelect"
+            class="form-group"
+        >
             <label for="booking_itemtype">{{ $__("Item type") }}</label>
             <v-select
                 v-model="selectedItemtypeId"
@@ -138,6 +143,7 @@ const props = withDefaults(
         stepNumber: number;
         showItemDetailsSelects?: boolean;
         showPickupLocationSelect?: boolean;
+        showItemTypeSelect?: boolean;
         selectedPatron?: PatronOption | null;
         patronRequired?: boolean;
         detailsEnabled?: boolean;
@@ -148,6 +154,7 @@ const props = withDefaults(
     {
         showItemDetailsSelects: false,
         showPickupLocationSelect: false,
+        showItemTypeSelect: false,
         selectedPatron: null,
         patronRequired: false,
         detailsEnabled: true,

@@ -33,6 +33,9 @@
                         :itemtype-id="itemtypeId"
                         :show-patron-select="showPatronSelect"
                         :show-item-details-selects="showItemDetailsSelects"
+                        :show-item-type-select-when-mixed="
+                            showItemTypeSelectWhenMixed
+                        "
                         :show-pickup-location-select="showPickupLocationSelect"
                         :submit-type="submitType"
                         :submit-url="submitUrl"
@@ -120,6 +123,7 @@ const props = withDefaults(
         itemtypeId?: Id | null;
         showPatronSelect?: boolean;
         showItemDetailsSelects?: boolean;
+        showItemTypeSelectWhenMixed?: boolean;
         showPickupLocationSelect?: boolean;
         submitType?: SubmitType;
         submitUrl?: string;
@@ -147,6 +151,7 @@ const props = withDefaults(
         itemtypeId: null,
         showPatronSelect: false,
         showItemDetailsSelects: false,
+        showItemTypeSelectWhenMixed: false,
         showPickupLocationSelect: false,
         submitType: "api",
         submitUrl: "",

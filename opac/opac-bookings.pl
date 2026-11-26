@@ -81,7 +81,8 @@ if ( $op eq 'list' ) {
 if ( $op eq 'cud-add' ) {
     my $patron_id         = $patron->borrowernumber;
     my $biblio_id         = $query->param('biblio_id');
-    my $item_id           = $query->param('item_id')           // 0;
+    my $item_id           = $query->param('item_id') // 0;
+    my $itemtype_id       = $query->param('itemtype_id');
     my $pickup_library_id = $query->param('pickup_library_id') // $patron->branchcode;
     my $start_date        = dt_from_string( $query->param('start_date'), 'rfc3339' );
     my $end_date          = dt_from_string( $query->param('end_date'),   'rfc3339' );
@@ -97,7 +98,12 @@ if ( $op eq 'cud-add' ) {
                 start_date        => $start_date,
                 end_date          => $end_date,
             }
-        )->store;
+        );
+
+        # Without a specific item the booking takes a free copy; the form
+        # sends the item type it was made for, so the copy is of that type
+        $booking->set_itemtype_filter($itemtype_id) if $itemtype_id;
+        $booking->store;
     } catch {
         if ( blessed $_ && $_->isa('Koha::Exceptions::Booking::Clash') ) {
             $booking_error = 'would_conflict';

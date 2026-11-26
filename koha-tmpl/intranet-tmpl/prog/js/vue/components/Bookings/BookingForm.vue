@@ -28,7 +28,7 @@
             "
         />
         <BookingDetailsStep
-            v-if="showItemDetailsSelects || showPickupLocationSelect"
+            v-if="showDetailsStep"
             :pickup-library-id="selectedPickupLibraryId"
             :itemtype-id="bookingItemtypeId"
             :item-id="bookingItemId"
@@ -36,6 +36,7 @@
             :details-enabled="readiness.dataReady && !loading.pickupLocations"
             :show-item-details-selects="showItemDetailsSelects"
             :show-pickup-location-select="showPickupLocationSelect"
+            :show-item-type-select="showItemTypeSelect"
             :selected-patron="bookingPatron"
             :patron-required="showPatronSelect"
             @update:pickup-library-id="
@@ -57,7 +58,7 @@
                     })
             "
         />
-        <hr v-if="showItemDetailsSelects || showPickupLocationSelect" />
+        <hr v-if="showDetailsStep" />
         <BookingPeriodStep
             :step-number="stepNumber.period"
             :calendar-enabled="readiness.isCalendarReady"
@@ -121,6 +122,7 @@ const props = withDefaults(
         itemtypeId?: Id | null;
         showPatronSelect?: boolean;
         showItemDetailsSelects?: boolean;
+        showItemTypeSelectWhenMixed?: boolean;
         showPickupLocationSelect?: boolean;
         submitType?: SubmitType;
         submitUrl?: string;
@@ -146,6 +148,7 @@ const props = withDefaults(
         itemtypeId: null,
         showPatronSelect: false,
         showItemDetailsSelects: false,
+        showItemTypeSelectWhenMixed: false,
         showPickupLocationSelect: false,
         submitType: "api",
         submitUrl: "",
@@ -185,7 +188,31 @@ const {
     showCapacityWarning,
     readiness,
     isSubmitReady,
+    bookableItems,
 } = storeToRefs(store);
+
+// Without item selects (the OPAC), offer the item type on its own when the
+// record's bookable items span several types: a booking needs one of them,
+// and only the patron can say whether they want the book or the DVD
+const showItemTypeSelect = computed(() => {
+    if (!props.showItemTypeSelectWhenMixed || props.showItemDetailsSelects) {
+        return false;
+    }
+    const types = new Set(
+        (bookableItems.value || [])
+            .map(item => item.effective_item_type_id || item.item_type_id)
+            .filter(Boolean)
+            .map(String)
+    );
+    return types.size > 1;
+});
+
+const showDetailsStep = computed(
+    () =>
+        props.showItemDetailsSelects ||
+        props.showPickupLocationSelect ||
+        showItemTypeSelect.value
+);
 
 const submitLoading = computed(() => loading.value.submit);
 const submitLabel = computed(() =>
@@ -197,10 +224,7 @@ defineExpose({ isSubmitReady, submitLabel, submitLoading });
 const stepNumber = computed(() => {
     let next = 1;
     const patron = props.showPatronSelect ? next++ : 0;
-    const details =
-        props.showItemDetailsSelects || props.showPickupLocationSelect
-            ? next++
-            : 0;
+    const details = showDetailsStep.value ? next++ : 0;
     const period = next++;
     return {
         patron,
