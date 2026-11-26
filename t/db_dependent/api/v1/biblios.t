@@ -20,7 +20,7 @@ use Modern::Perl;
 use utf8;
 use Encode;
 
-use Test::More tests => 18;
+use Test::More tests => 19;
 use Test::NoWarnings;
 use Test::MockModule;
 use Test::Mojo;
@@ -1167,6 +1167,48 @@ subtest 'get_checkouts() tests' => sub {
     my $old_checkout_1 = Koha::Old::Checkouts->find( $checkout_1->id );
 
     is_deeply( $ret, [ $old_checkout_1->to_api ] );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'get_checkouts_public() tests' => sub {
+
+    plan tests => 10;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'RESTPublicAPI', 1 );
+
+    my $patron = $builder->build_object( { class => 'Koha::Patrons' } );
+    my $biblio = $builder->build_sample_biblio();
+    my $url    = "/api/v1/public/biblios/" . $biblio->biblionumber . "/checkouts";
+
+    $t->get_ok($url)->status_is(200)->json_is( '' => [], 'No checkouts on the biblio' );
+
+    my $item = $builder->build_sample_item( { biblionumber => $biblio->biblionumber } );
+    t::lib::Mocks::mock_userenv( { branchcode => $item->homebranch } );
+    AddIssue( $patron, $item->barcode );
+    my $checkout = Koha::Checkouts->find( { itemnumber => $item->id } )->to_api;
+
+    $t->get_ok($url)->status_is( 200, 'Another patron checkout passes the response validation' )->json_is(
+        '' => [
+            {
+                item_id       => $item->id,
+                checkout_date => $checkout->{checkout_date},
+                due_date      => $checkout->{due_date},
+            }
+        ],
+        'Only the item and the checkout dates are returned'
+    );
+
+    AddReturn( $item->barcode );
+
+    $t->get_ok("$url?checked_in=1")->status_is(200)->json_is(
+        '/0/item_id' => $item->id,
+        'Checked in checkouts are returned the same way'
+    );
+
+    is( scalar keys %{ $t->tx->res->json->[0] }, 3, 'Checked in checkouts carry only the three fields' );
 
     $schema->storage->txn_rollback;
 };
