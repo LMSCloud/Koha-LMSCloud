@@ -65,6 +65,31 @@ describe("BookingCalendar", () => {
             cy.get("@onUpdate").should("not.have.been.called");
         });
 
+        it("keeps the visible months when a date in the second month is picked", () => {
+            const selection = ref(null);
+            mountCalendar({
+                modelValue: selection.value,
+                "onUpdate:modelValue": value => {
+                    selection.value = value;
+                },
+            }).then(({ wrapper }) => {
+                openCalendar();
+                day("April 14, 2026").click();
+                // The parent writes the pick back, as BookingPeriodStep does
+                cy.then(() =>
+                    wrapper.setProps({ modelValue: selection.value })
+                );
+            });
+
+            cy.get("#booking_period").then($input => {
+                const fp = $input[0]._flatpickr;
+                expect(fp.currentYear * 12 + fp.currentMonth).to.equal(
+                    2026 * 12 + 2
+                );
+            });
+            day("April 14, 2026").should("have.class", "selected");
+        });
+
         it("starts fixed-anchor selection from an external one-day range", () => {
             mountCalendar({ modelValue: [new Date(2026, 2, 10)] });
             openCalendar();
