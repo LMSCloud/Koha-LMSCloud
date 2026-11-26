@@ -207,4 +207,32 @@ describe("LMSCloud OPAC detail", () => {
                 expect($cells.eq(5).text().trim()).to.equal("—");
             });
     });
+
+    it("opens the bookings timeline on the bookings and keeps own bookings in place", function () {
+        cy.set_syspref("OPACBookings", 1);
+        const own_item = this.biblio.items[0];
+        cy.task("insertSampleBooking", {
+            item: own_item,
+            patron: this.patron,
+            start_date: dayjs().add(20, "day").startOf("day").toISOString(),
+            end_date: dayjs().add(22, "day").endOf("day").toISOString(),
+        });
+
+        opacLogin(this.patron);
+        visitDetail();
+        cy.get("#bookings-tab").click();
+
+        cy.get("#bookings-timeline-loading").should("have.class", "d-none");
+        cy.get("#bookings-timeline .vis-item")
+            .should("have.length.at.least", 1)
+            .each($item => {
+                // Laid out inside the window, not left unpositioned
+                expect($item[0].style.transform).to.not.equal("");
+            });
+        // The OPAC can't update a booking, so it can't be moved
+        cy.get("#bookings-timeline .vis-item")
+            .contains("You")
+            .closest(".vis-item")
+            .should("have.class", "vis-readonly");
+    });
 });
