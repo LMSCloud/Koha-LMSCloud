@@ -116,4 +116,37 @@ describe("LMSCloud record bookings list", () => {
         rowOf(issued_item).find(".extend-action").click();
         cy.get("#extendBookingModal").should("be.visible");
     });
+
+    it("keeps the booking length when it is moved on the timeline", function () {
+        const new_item = this.biblio.items[0];
+        visitList();
+        cy.window().its("timeline").should("exist");
+
+        cy.window().then(win => {
+            const W = win as any;
+            const item = W.timeline.itemsData
+                .get()
+                .find(i => i.group === new_item.item_id);
+            // What vis passes after dragging by a week: the bar snapped to
+            // whole browser-local days, the end on the next midnight
+            const start = dayjs().add(10, "day").startOf("day");
+            W.timeline.itemSet.options.onMove(
+                {
+                    ...item,
+                    start: start.toDate(),
+                    end: start.add(3, "day").toDate(),
+                },
+                () => {}
+            );
+        });
+
+        cy.get(".booking-flatpickr-wrapper input.flatpickr-input")
+            .first()
+            .should(
+                "have.value",
+                `${dayjs().add(10, "day").format("YYYY-MM-DD")} to ${dayjs()
+                    .add(12, "day")
+                    .format("YYYY-MM-DD")}`
+            );
+    });
 });
