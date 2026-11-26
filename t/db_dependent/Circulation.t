@@ -5398,7 +5398,7 @@ subtest 'CanBookBeIssued | recalls' => sub {
 };
 
 subtest 'CanBookBeIssued | bookings' => sub {
-    plan tests => 7;
+    plan tests => 10;
 
     my $schema = Koha::Database->schema;
     $schema->storage->txn_begin;
@@ -5509,6 +5509,52 @@ subtest 'CanBookBeIssued | bookings' => sub {
     is(
         $needsconfirmation->{BOOKED_DUE_DATE_CLASH}, undef,
         "No confirmation triggered by a calculated due date; only explicit overrides are checked"
+    );
+
+    # A due date in the lead period of a booking that has not started yet
+    my $lead_item = $builder->build_sample_item( { bookable => 1 } );
+    Koha::CirculationRules->set_rules(
+        {
+            branchcode => undef,
+            itemtype   => $lead_item->effective_itemtype,
+            rules      => { bookings_lead_period => 2 },
+        }
+    );
+    my $lead_booking = Koha::Booking->new(
+        {
+            patron_id         => $patron1->borrowernumber,
+            pickup_library_id => $pickup_library->branchcode,
+            item_id           => $lead_item->itemnumber,
+            biblio_id         => $lead_item->biblio->biblionumber,
+            start_date        => dt_from_string()->add( days => 7 ),
+            end_date          => dt_from_string()->add( days => 10 ),
+        }
+    )->store();
+
+    ( $issuingimpossible, $needsconfirmation, $alerts, $messages ) = CanBookBeIssued(
+        $patron2, $lead_item->barcode,
+        dt_from_string()->add( days => 6 ),
+        undef, undef, undef
+    );
+    is(
+        $needsconfirmation->{BOOKED_TO_ANOTHER}->booking_id,
+        $lead_booking->booking_id,
+        "A due date in the lead period of another patron's future booking needs confirmation"
+    );
+    is(
+        $issuingimpossible->{BOOKED_TO_ANOTHER}, undef,
+        "A due date in the lead period of another patron's future booking does not block the checkout"
+    );
+
+    # The due date circulation.pl proposes: the day before the lead period
+    ( $issuingimpossible, $needsconfirmation, $alerts, $messages ) = CanBookBeIssued(
+        $patron2, $lead_item->barcode,
+        dt_from_string()->add( days => 7 - 2 - 1 ),
+        undef, undef, undef
+    );
+    ok(
+        !$needsconfirmation->{BOOKED_TO_ANOTHER} && !$issuingimpossible->{BOOKED_TO_ANOTHER},
+        "A due date before the lead period of another patron's booking is free of it"
     );
 
     $schema->storage->txn_rollback;
