@@ -3506,7 +3506,7 @@ subtest 'bookings' => sub {
 };
 
 subtest 'find_booking' => sub {
-    plan tests => 11;
+    plan tests => 12;
 
     $schema->storage->txn_begin;
 
@@ -3723,6 +3723,49 @@ subtest 'find_booking' => sub {
             );
         }
         undef, "No warnings were produced";
+    };
+
+    subtest 'earliest booking first' => sub {
+        plan tests => 1;
+
+        my $order_item = $builder->build_sample_item( { biblionumber => $biblio->biblionumber, bookable => 1 } );
+
+        # Created first, so it has the lower booking_id, but starts later
+        $builder->build_object(
+            {
+                class => 'Koha::Bookings',
+                value => {
+                    biblio_id  => $biblio->biblionumber,
+                    item_id    => $order_item->itemnumber,
+                    start_date => dt_from_string()->add( days => 10 ),
+                    end_date   => dt_from_string()->add( days => 12 ),
+                    status     => 'new',
+                }
+            }
+        );
+        my $earlier = $builder->build_object(
+            {
+                class => 'Koha::Bookings',
+                value => {
+                    biblio_id  => $biblio->biblionumber,
+                    item_id    => $order_item->itemnumber,
+                    start_date => dt_from_string()->add( days => 5 ),
+                    end_date   => dt_from_string()->add( days => 6 ),
+                    status     => 'new',
+                }
+            }
+        );
+
+        my $found = $order_item->find_booking(
+            {
+                checkout_date => dt_from_string(),
+                due_date      => dt_from_string()->add( days => 20 ),
+            }
+        );
+        is(
+            $found->booking_id, $earlier->booking_id,
+            "Koha::Item->find_booking returns the booking that starts first, not the one created first"
+        );
     };
 
     $schema->storage->txn_rollback;
