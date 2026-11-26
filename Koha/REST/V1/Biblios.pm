@@ -576,7 +576,20 @@ sub get_checkouts_public {
             ? $biblio->old_checkouts
             : $biblio->current_checkouts;
 
-        my $checkouts = $c->objects->search($checkouts_rs);
+        # Anyone may list a record's checkouts, so only when each item is out
+        # is returned. The public checkout representation is meant for the
+        # patron's own checkouts and redacts the item of other patrons' ones
+        my $checkouts = [
+            map {
+                my $checkout = $_->to_api;
+                {
+                    item_id       => $checkout->{item_id},
+                    checkout_date => $checkout->{checkout_date},
+                    due_date      => $checkout->{due_date},
+                }
+            } $c->objects->search_rs($checkouts_rs)->as_list
+        ];
+        $c->add_pagination_headers;
 
         return $c->render(
             status  => 200,
