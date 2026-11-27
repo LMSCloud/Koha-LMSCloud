@@ -249,35 +249,41 @@ body .calendar-legend .booking-marker-dot--holiday {
     background-image: var(--lms-booking-hatch-closed);
 }
 
-/* Footer: hint and day details inside the calendar's frame instead of loose
-   alert boxes. Both keep their height, so nothing moves while hovering; when
-   there is nothing to show only the text goes. Warnings and errors keep their
-   alert text colour */
-body .booking-flatpickr-wrapper > .flatpickr-calendar {
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
-}
-
+/* Under the calendar: the hint and the day details as plain text, set off
+   by spacing alone. Both keep their height, so nothing moves while hovering;
+   when there is nothing to show only the text goes. Warnings and errors keep
+   their alert text colour */
 body .booking-hover-feedback.alert,
 body .booking-day-details.alert {
     margin: 0;
-    border: 1px solid var(--booking-neutral-300);
-    border-top: 0;
+    padding: 0;
+    border: 0;
     border-radius: 0;
-    background: hsl(210, 20%, 98%);
+    background: transparent;
     box-shadow: none;
     opacity: 1;
     text-align: left;
 }
 
+/* One text system under the calendar: line 1 says what to do now
+   (semi-bold), line 2 details the day under the pointer (regular); both at
+   the form's text size in the body text colour, so they read as part of the
+   interaction rather than as fine print */
+body .booking-hover-feedback.alert,
+body .booking-day-details.alert,
+body .booking-calendar-placeholder.booking-calendar-placeholder {
+    font-size: var(--booking-text-base);
+    line-height: 1.5;
+}
+
 body .booking-hover-feedback.alert {
-    min-height: 0;
-    padding: 0.5rem 0.75rem;
+    min-height: 1.5em;
+    margin-top: 0.75rem;
     font-weight: 600;
 }
 
 body .booking-hover-feedback.alert-info {
-    color: hsl(210, 12%, 32%);
+    color: hsl(210, 12%, 20%);
 }
 
 body .booking-hover-feedback.alert:not(.booking-hover-feedback--visible) {
@@ -286,13 +292,10 @@ body .booking-hover-feedback.alert:not(.booking-hover-feedback--visible) {
 
 body .booking-day-details.alert {
     position: relative;
-    min-height: 4.25rem;
+    min-height: 4.5em;
     max-height: 6.5rem;
-    padding: 0.5rem 0.75rem 0.625rem;
-    border-top: 1px dashed var(--booking-neutral-100);
-    border-radius: 0 0 var(--booking-border-radius-sm)
-        var(--booking-border-radius-sm);
-    color: hsl(210, 10%, 35%);
+    margin-top: 0.25rem;
+    color: hsl(210, 12%, 20%);
 }
 
 body .booking-day-details.alert:not(.booking-day-details--visible) > * {
@@ -303,15 +306,13 @@ body .booking-day-details.alert:not(.booking-day-details--visible) > * {
 body .booking-day-details.alert:not(.booking-day-details--visible)::before {
     content: var(--lms-booking-details-idle, "");
     position: absolute;
-    top: 0.5rem;
-    left: 0.75rem;
-    color: var(--booking-neutral-600);
+    top: 0;
+    left: 0;
 }
 
 body .booking-day-details .booking-day-details-summary {
     margin-bottom: 0.25rem;
     font-weight: 600;
-    color: hsl(210, 12%, 25%);
 }
 
 body .booking-day-details .booking-day-details-row {
@@ -319,18 +320,31 @@ body .booking-day-details .booking-day-details-row {
     line-height: 1.5;
 }
 
-/* Before patron, pickup and item are chosen: the sentence as plain text
-   right under the booking period label, where the calendar will appear; no
-   box. The doubled class outranks the component's scoped [data-v-*] rules */
+/* Before patron, pickup and item are chosen the calendar stays, every day
+   disabled, and the text under it says what is missing, in the space the
+   hint and day details take later. The doubled class outranks the
+   component's scoped [data-v-*] rules */
 body .booking-calendar-placeholder.booking-calendar-placeholder {
     display: block;
-    min-height: 0;
-    padding: 0.25rem 0;
-    background: transparent;
+    box-sizing: border-box;
+    min-height: calc(6em + 0.25rem);
+    margin: 0.75rem 0 0;
+    padding: 0;
     border: 0;
-    color: var(--booking-neutral-600);
+    background: transparent;
+    color: hsl(210, 12%, 20%);
     font-style: normal;
     text-align: left;
+}
+
+/* Line 1: what is missing; the list under it is regular */
+body .booking-calendar-placeholder.booking-calendar-placeholder::first-line {
+    font-weight: 600;
+}
+
+body .booking-calendar-placeholder .booking-calendar-missing {
+    margin: 0.25rem 0 0;
+    padding-left: 1.25rem;
 }
 
 body .booking-calendar-placeholder.booking-calendar-placeholder > .fa {
@@ -425,13 +439,6 @@ body .booking-constraint-info.alert li {
 
     body .modal-lg .booking-form > hr {
         display: none;
-    }
-
-    /* The booking period column is as tall before the calendar appears as
-       after (constraint tags, input, legend, six week rows, footer at the
-       fixed 1140px modal width), so the additional fields below don't jump */
-    body .modal-lg .booking-form > .step-block:has(.booking-calendar-wrapper) {
-        min-height: 588px;
     }
 }
 
