@@ -164,6 +164,10 @@
                                     if (testItem.group != item.group) {
                                         return false;
                                     }
+                                    // A cancelled booking no longer takes the item
+                                    if (testItem.className === "cancelled") {
+                                        return false;
+                                    }
                                     return ((item.start < testItem.end) && (item.end > testItem.start));
                                 }
                             });
@@ -175,8 +179,14 @@
 
                         // action events
                         onMove: function (data, callback) {
-                            const startDate = dayjs(data.start).toISOString();
-                            const endDate = dayjs(data.end).endOf("day").toISOString();
+                            // The bars show library days as browser-local dates;
+                            // turn the dragged days back into library days.
+                            // Snapping to full days moves the end (23:59:59) to
+                            // the next midnight, so step back into the last day
+                            const startDay = dayjs(data.start).format("YYYY-MM-DD");
+                            const endDay = dayjs(data.end).subtract(1, "second").format("YYYY-MM-DD");
+                            const startDate = dayjs.tz(startDay, $timezone()).startOf("day").toISOString();
+                            const endDate = dayjs.tz(endDay, $timezone()).endOf("day").toISOString();
 
                             if (typeof window.openBookingModal === "function") {
                                 window.openBookingModal({
