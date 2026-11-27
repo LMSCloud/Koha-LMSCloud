@@ -19,7 +19,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 4;
+use Test::More tests => 5;
 use Test::NoWarnings;
 
 use Koha::Database;
@@ -345,6 +345,60 @@ subtest 'ItemType parent_type relationship' => sub {
     is_deeply(
         \@child_codes, \@expected,
         'parent->children_with_localization returns both child itemtypes'
+    );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'filter_by_bookable follows the parent itemtype chain' => sub {
+    plan tests => 2;
+
+    $schema->storage->txn_begin;
+
+    my $parent = $builder->build_object(
+        {
+            class => 'Koha::ItemTypes',
+            value => { bookable => 1, parent_type => undef },
+        }
+    );
+    my $child = $builder->build_object(
+        {
+            class => 'Koha::ItemTypes',
+            value => { bookable => 0, parent_type => $parent->itemtype },
+        }
+    );
+    my $unrelated = $builder->build_object(
+        {
+            class => 'Koha::ItemTypes',
+            value => { bookable => 0, parent_type => undef },
+        }
+    );
+
+    my $biblio = $builder->build_sample_biblio;
+    my @items  = map {
+        $builder->build_sample_item(
+            {
+                biblionumber => $biblio->biblionumber,
+                itype        => $_->[0]->itemtype,
+                bookable     => $_->[1],
+            }
+        )->itemnumber
+    } ( [ $child, undef ], [ $child, 0 ], [ $unrelated, undef ] );
+
+    t::lib::Mocks::mock_preference( 'item-level_itypes', 1 );
+    is_deeply(
+        [ $biblio->items->filter_by_bookable->get_column('itemnumber') ],
+        [ $items[0] ],
+        'Item-level types: an unflagged item on a child of a bookable type is bookable'
+    );
+
+    # Record-level types: every item takes the record's type
+    t::lib::Mocks::mock_preference( 'item-level_itypes', 0 );
+    $biblio->biblioitem->set( { itemtype => $child->itemtype } )->store;
+    is_deeply(
+        [ sort { $a <=> $b } $biblio->items->filter_by_bookable->get_column('itemnumber') ],
+        [ $items[0], $items[2] ],
+        'Record-level types: unflagged items of a record whose type has a bookable parent are bookable'
     );
 
     $schema->storage->txn_rollback;
