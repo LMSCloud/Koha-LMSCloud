@@ -568,6 +568,77 @@ describe("bookings store workflow", () => {
         });
     });
 
+    it("flags only lists a selection narrowed after the session opened", () => {
+        const SECOND = {
+            item_id: 102,
+            external_id: "ITEM102",
+            home_library_id: "FPL",
+            effective_item_type_id: "BK",
+        };
+        cy.intercept("GET", "**/api/v1/biblios/*/items*", {
+            body: [ITEM, SECOND],
+        });
+        cy.intercept("GET", "**/api/v1/biblios/*/pickup_locations*", {
+            body: [
+                LOCATION,
+                {
+                    library_id: "FPL",
+                    name: "Fairview",
+                    pickup_items: [101, 102],
+                },
+            ],
+        });
+        const store = makeStore();
+        cy.wrap(
+            store.openForEdit({
+                booking: {
+                    booking_id: 12,
+                    biblio_id: 1,
+                    item_id: 101,
+                    patron_id: 42,
+                    pickup_library_id: "CPL",
+                    item_type_id: "BK",
+                },
+            })
+        )
+            .then(() => {
+                // The booking's own pickup location narrows the items from
+                // the start: nothing the user changed
+                expect(store.constrainedBookableItems).to.have.length(1);
+                expect(store.constrainedFlags).to.deep.equal({
+                    pickupLocations: false,
+                    bookableItems: false,
+                    itemTypes: false,
+                });
+                return store.changeBookingContext({ pickupLibraryId: "FPL" });
+            })
+            .then(() => {
+                expect(store.constrainedFlags.bookableItems).to.equal(false);
+                store.closeSession();
+                return store.openForEdit({
+                    booking: {
+                        booking_id: 13,
+                        biblio_id: 1,
+                        item_id: 101,
+                        patron_id: 42,
+                        pickup_library_id: "FPL",
+                        item_type_id: "BK",
+                    },
+                });
+            })
+            .then(() => {
+                expect(store.constrainedFlags.bookableItems).to.equal(false);
+                return store.changeBookingContext({ pickupLibraryId: "CPL" });
+            })
+            .then(() => {
+                expect(store.constrainedFlags.bookableItems).to.equal(true);
+                return store.changeBookingContext({ pickupLibraryId: "FPL" });
+            })
+            .then(() => {
+                expect(store.constrainedFlags.bookableItems).to.equal(false);
+            });
+    });
+
     it("resets session state and reopens for the same or another biblio", () => {
         const store = makeStore();
         const open = biblionumber =>
