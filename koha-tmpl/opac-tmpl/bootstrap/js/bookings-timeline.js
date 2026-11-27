@@ -21,7 +21,9 @@
 
         // Process bookings
         const bookingItems = bookings.map(booking => {
-            const isActive = ["new", "pending", "active"].includes(
+            // An issued booking is still current; only cancelled and completed
+            // ones are struck through
+            const isActive = ["new", "pending", "active", "issued"].includes(
                 booking.status
             );
             const patronContent = `${__("Booked by")}: ${loggedInUser == booking.patron_id ? __("You") : __("Another patron")}`;
@@ -36,7 +38,16 @@
                 content: !isActive ? `<s>${patronContent}</s>` : patronContent,
                 type: "range",
                 group: booking.item_id ?? 0,
-                editable: loggedInUser == booking.patron_id,
+                // Your own booking can be cancelled from the timeline, not
+                // moved: the OPAC has no way to update a booking
+                editable:
+                    loggedInUser == booking.patron_id
+                        ? {
+                              remove: true,
+                              updateTime: false,
+                              updateGroup: false,
+                          }
+                        : false,
             };
         });
 
@@ -65,66 +76,6 @@
         ]);
 
         return { visSetItems, visSetBookings };
-    }
-
-    function handleSnap(date) {
-        const MS_PER_MINUTE = 60 * 1000;
-        const MS_PER_HOUR = 60 * MS_PER_MINUTE;
-        const MS_PER_DAY = 24 * MS_PER_HOUR;
-        const offset = date.getTimezoneOffset() * MS_PER_MINUTE;
-        const seconds = Math.round(date / MS_PER_DAY) * MS_PER_DAY;
-        return seconds + offset;
-    }
-
-    function makeHandleOnMoving(visSetBookings) {
-        return function (item, callback) {
-            const overlapping = visSetBookings.get({
-                filter: testItem =>
-                    testItem.id !== item.id &&
-                    testItem.group === item.group &&
-                    item.start < testItem.end &&
-                    item.end > testItem.start,
-            });
-
-            if (!overlapping.length) callback(item);
-        };
-    }
-
-    function makeHandleOnMove(visSetBookings) {
-        return function (data, callback) {
-            let startDate = dayjs(data.start);
-            let endDate = dayjs(data.end).endOf("day");
-
-            const island = document.querySelector("booking-modal-island");
-            if (island) {
-                const currentBooking = visSetBookings.get(data.id);
-                island.bookingId = data.id;
-                island.itemId = data.group;
-                island.patronId = data.patron;
-                island.pickupLibraryId = data.pickup_library;
-                island.startDate = startDate.toISOString();
-                island.endDate = endDate.toISOString();
-                island.extendedAttributes = currentBooking.extended_attributes
-                    ? currentBooking.extended_attributes.map(attribute => ({
-                          field_id: attribute.field_id,
-                          value: attribute.value,
-                      }))
-                    : [];
-                island.open = true;
-
-                const onModalClose = e => {
-                    if (e.detail.success) {
-                        callback(data);
-                    } else {
-                        callback(null);
-                    }
-                    island.removeEventListener("close", onModalClose);
-                };
-                island.addEventListener("close", onModalClose);
-            } else {
-                callback(null); // No modal available
-            }
-        };
     }
 
     function createTempModalTrigger(bookingId, modalId) {
@@ -187,8 +138,25 @@
             checkouts
         );
 
-        const handleOnMoving = makeHandleOnMoving(visSetBookings);
-        const handleOnMove = makeHandleOnMove(visSetBookings);
+        // Open on the bookings: from yesterday to the last booking or
+        // checkout, at least three weeks and at most three months wide.
+        // Without a window vis fit the view to the first days and drew the
+        // bars outside it unpositioned at the left edge
+        const windowStart = dayjs().subtract(1, "day").startOf("day");
+        const lastEnd = visSetBookings
+            .get()
+            .map(item => dayjs(item.end))
+            .reduce(
+                (latest, end) => (end.isAfter(latest) ? end : latest),
+                windowStart.add(21, "day")
+            );
+        const maxEnd = windowStart.add(3, "month");
+        const windowEnd = (lastEnd.isAfter(maxEnd) ? maxEnd : lastEnd).add(
+            1,
+            "day"
+        );
+
+        let bookingsTimeline;
         const bookingsTimelineOptions = {
             stack: true,
             editable: false,
@@ -203,15 +171,19 @@
             onInitialDrawComplete: () => {
                 // hide spinner after initialization is complete
                 loadingIndicator?.classList.replace("d-flex", "d-none");
+                // Set here rather than as start/end options: with those, vis
+                // skips its initial fit and never reports the draw complete
+                bookingsTimeline?.setWindow(
+                    windowStart.toDate(),
+                    windowEnd.toDate(),
+                    { animation: false }
+                );
             },
-            snap: handleSnap, // always snap to full days, independent of the scale
-            onMoving: handleOnMoving, // prevent overlapping bookings
-            onMove: handleOnMove,
             onRemove: handleOnRemove,
             ...visTimelineOptions,
         };
 
-        const bookingsTimeline = new vis.Timeline(
+        bookingsTimeline = new vis.Timeline(
             container,
             visSetBookings,
             visSetItems,
