@@ -840,7 +840,30 @@ function applyExternalValue(v: SelectedRange): void {
     }
 
     const dateInput = v.filter(date => date != null);
+    // setDate() jumps to the latest selected date, so picking a start in
+    // the second month would move it to the first and the days would shift
+    // under the pointer. Keep the visible months when every selected date
+    // is already in view; an edit opening on dates elsewhere still jumps
+    const firstVisible = fp.currentYear * 12 + fp.currentMonth;
+    const lastVisible = firstVisible + Math.max(fp.config.showMonths, 1) - 1;
+    const allVisible = dateInput.every(date => {
+        const d = new Date(date as Date | string);
+        const month = d.getFullYear() * 12 + d.getMonth();
+        return month >= firstVisible && month <= lastVisible;
+    });
+    const { currentYear, currentMonth } = fp;
     fp.setDate(dateInput as Parameters<Instance["setDate"]>[0], false);
+    // Restore the months without changeMonth(): its onMonthChange would
+    // report a new viewport, reload availability and redraw, which calls
+    // this again and loops
+    if (
+        allVisible &&
+        (fp.currentYear !== currentYear || fp.currentMonth !== currentMonth)
+    ) {
+        fp.currentYear = currentYear;
+        fp.currentMonth = currentMonth;
+        fp.redraw();
+    }
     // focusedDate is only non-null when the calendar already had focus
     // (computed above) - restoring it there is the relevant guard now,
     // not fp.isOpen (always visible, so no longer a meaningful signal).
@@ -1074,10 +1097,21 @@ watch(
     { deep: false }
 );
 
+// Only bring the month into view: picking a start in the second month must
+// not shift it to the first under the pointer
 watch(
     () => props.viewport,
     vp => {
-        if (!vp || !fpInstance.value) return;
+        const fp = fpInstance.value;
+        if (!vp || !fp) return;
+        const first = fp.currentYear * 12 + fp.currentMonth;
+        const target = vp.year * 12 + vp.month;
+        if (
+            target >= first &&
+            target < first + Math.max(fp.config.showMonths, 1)
+        ) {
+            return;
+        }
         navigateToViewport(vp);
     }
 );
