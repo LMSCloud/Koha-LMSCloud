@@ -441,16 +441,50 @@ describe("BookingPeriodStep — clear button", () => {
         cy.get("@onClear").should("have.been.calledOnce");
     });
 
-    it("hides the picker (and its clear button) behind a placeholder when calendarEnabled is false", () => {
+    it("keeps the picker visible but disabled, with what is missing under it, when calendarEnabled is false", () => {
         // calendarEnabled false is how the parent step gates input until
-        // upstream selections (item type / patron) are made. The picker
-        // itself stays mounted (v-show, not v-if) so Flatpickr's instance
-        // is never torn down and rebuilt as calendarEnabled flips true/
-        // false while upstream selections load - only visually hidden,
-        // with an explanatory placeholder shown in its place.
+        // upstream selections (item type / patron) are made. LMSCloud: the
+        // calendar stays in place with every day disabled instead of being
+        // hidden, so nothing appears or jumps once it is ready
         mountStep({}, { calendarEnabled: false });
-        cy.get(".booking-clear-overlay button").should("not.be.visible");
+        cy.get("#booking_period").should("be.disabled");
+        cy.get(".flatpickr-day:not(.hidden)").should("exist");
+        cy.get(".flatpickr-day:not(.hidden):not(.flatpickr-disabled)").should(
+            "not.exist"
+        );
+        cy.get(".booking-clear-overlay").should("not.exist");
         cy.get(".booking-calendar-placeholder").should("be.visible");
+    });
+
+    it("lists the choices the calendar still waits for", () => {
+        cy.intercept("GET", "**/api/v1/biblios/1/items*", {
+            body: [
+                { item_id: 987, item_type_id: "BK", home_library_id: "CPL" },
+            ],
+        });
+        cy.intercept("GET", "**/api/v1/biblios/1/pickup_locations*", {
+            body: [],
+        });
+
+        // The staff modal: patron and pickup location are required
+        mountStep(
+            {},
+            {
+                calendarEnabled: false,
+                workflowInput: {
+                    biblionumber: 1,
+                    showPatronSelect: true,
+                    showPickupLocationSelect: true,
+                },
+            }
+        );
+
+        cy.get(".booking-calendar-missing li").should("have.length", 2);
+        cy.get(".booking-calendar-missing").should("contain", "a patron");
+        cy.get(".booking-calendar-missing").should(
+            "contain",
+            "a pickup location"
+        );
     });
 });
 
@@ -513,5 +547,35 @@ describe("BookingPeriodStep — availability refresh failure", () => {
         cy.wait("@retriedAvailability");
 
         cy.get(".booking-calendar-placeholder--error").should("not.exist");
+    });
+});
+
+describe("BookingPeriodStep — hint under the calendar", () => {
+    it("asks for a start date before one is picked", () => {
+        mountStep();
+        cy.get(".booking-hover-feedback").should(
+            "contain.text",
+            "Select a start date"
+        );
+    });
+
+    it("asks for an end date once the start is picked", () => {
+        mountStep({
+            selectedDateRange: [new Date(2026, 2, 10).toISOString()],
+        });
+        cy.get(".booking-hover-feedback").should(
+            "contain.text",
+            "Select an end date"
+        );
+    });
+
+    it("names the length of a complete period", () => {
+        mountStep({
+            selectedDateRange: [
+                new Date(2026, 2, 10).toISOString(),
+                new Date(2026, 2, 14).toISOString(),
+            ],
+        });
+        cy.get(".booking-hover-feedback").should("contain.text", "5 days");
     });
 });

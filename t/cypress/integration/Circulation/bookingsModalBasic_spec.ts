@@ -121,7 +121,9 @@ describe("Booking Modal Basic Tests", () => {
         // disabled picker - the picker itself stays mounted (v-show, not
         // v-if) so Flatpickr's instance is never torn down and rebuilt as
         // calendarEnabled flips true/false while upstream selections load
-        cy.get("#booking_period").should("not.be.visible");
+        // LMSCloud: the picker stays visible, disabled, with the
+        // placeholder under it
+        cy.get("#booking_period").should("be.disabled");
         cy.get(".booking-calendar-placeholder").should("be.visible");
 
         // Verify form and submit button exist
