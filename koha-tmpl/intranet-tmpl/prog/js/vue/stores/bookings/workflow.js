@@ -446,7 +446,11 @@ export function useBookingWorkflow({
             }
             applyPickupLibraryDefault();
             applyItemTypeDefault();
-            return runContextRefresh(transition);
+            const refreshed = await runContextRefresh(transition);
+            if (isCurrentTransition(transition)) {
+                availability.recordOpeningOptions();
+            }
+            return refreshed;
         });
     }
 
@@ -603,6 +607,7 @@ export function useBookingWorkflow({
         draft.resetDraft();
         availability.setViewport(null);
         availability.configureConstraints();
+        availability.clearOpeningOptions();
         validation.configureForm({
             patronSelectionRequired: false,
             itemSelectionEnabled: false,

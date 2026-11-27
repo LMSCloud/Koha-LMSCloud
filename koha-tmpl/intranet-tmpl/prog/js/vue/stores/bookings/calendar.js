@@ -44,6 +44,8 @@ import {
  * @property {import('vue').ComputedRef<import('@koha-vue/lib/booking/types/bookings').UnavailableByDate>} unavailableByDate
  * @property {(range: {start: Date, end: Date}|null) => void} setViewport
  * @property {(opts?: {dateRangeConstraint?: string|null, customDateRangeFormula?: ((rules: import('@koha-vue/lib/booking/types/bookings').CirculationRule) => number|null)|null}) => void} configureConstraints
+ * @property {() => void} recordOpeningOptions
+ * @property {() => void} clearOpeningOptions
  *
  * @param {{data: Object, draft: Object}} sections Data and draft store sections.
  * @returns {BookingCalendarState} Calendar state, constraints, and actions.
@@ -142,8 +144,70 @@ export function useBookingCalendarState({ data, draft }) {
         };
     });
 
-    /** @type {import('vue').ComputedRef<{ pickupLocations: boolean, bookableItems: boolean, itemTypes: boolean }>} */
-    const constrainedFlags = computed(() => constraints.value.flags);
+    /**
+     * The options each list offers, as a key of their ids.
+     *
+     * @returns {{ pickupLocations: string, bookableItems: string, itemTypes: string }}
+     */
+    function optionKeys() {
+        const { pickupLocations, bookableItems, itemTypes } = constraints.value;
+        return {
+            pickupLocations: pickupLocations.filtered
+                .map(l => l.library_id)
+                .join("|"),
+            bookableItems: bookableItems.filtered.map(i => i.item_id).join("|"),
+            itemTypes: itemTypes.filtered.map(t => t.item_type_id).join("|"),
+        };
+    }
+
+    /**
+     * The options offered once the session finished opening. Selections
+     * that came with the session (an edited booking, a preselected item)
+     * narrow the lists from the start; only changes after that are flagged.
+     *
+     * @type {import('vue').Ref<{ pickupLocations: string, bookableItems: string, itemTypes: string } | null>}
+     */
+    const openingOptions = ref(null);
+
+    /**
+     * Record the options offered now as the session's opening state.
+     *
+     * @returns {void}
+     */
+    function recordOpeningOptions() {
+        openingOptions.value = optionKeys();
+    }
+
+    /**
+     * Forget the opening state when the session closes.
+     *
+     * @returns {void}
+     */
+    function clearOpeningOptions() {
+        openingOptions.value = null;
+    }
+
+    /**
+     * Which lists a selection narrowed since the session opened, for the
+     * "Options updated" badges.
+     *
+     * @type {import('vue').ComputedRef<{ pickupLocations: boolean, bookableItems: boolean, itemTypes: boolean }>}
+     */
+    const constrainedFlags = computed(() => {
+        const { flags } = constraints.value;
+        const opening = openingOptions.value;
+        if (!opening) return flags;
+        const now = optionKeys();
+        return {
+            pickupLocations:
+                flags.pickupLocations &&
+                now.pickupLocations !== opening.pickupLocations,
+            bookableItems:
+                flags.bookableItems &&
+                now.bookableItems !== opening.bookableItems,
+            itemTypes: flags.itemTypes && now.itemTypes !== opening.itemTypes,
+        };
+    });
     /** @type {import('vue').ComputedRef<Array<import('@koha-vue/lib/booking/types/bookings').PickupLocation>>} */
     const constrainedPickupLocations = computed(
         () => constraints.value.pickupLocations.filtered
@@ -217,5 +281,7 @@ export function useBookingCalendarState({ data, draft }) {
 
         setViewport,
         configureConstraints,
+        recordOpeningOptions,
+        clearOpeningOptions,
     };
 }
