@@ -290,6 +290,8 @@ function buildNoItemsAvailableMessage(
  * Same for canSubmit (formerly useBookingValidation).
  *
  * @typedef {Object} Readiness Layered submit-readiness snapshot.
+ * @property {string[]} missing What still keeps the calendar back:
+ *   "patron", "pickup_location", "loading" or "no_items".
  * @property {boolean} dataReady Base inventory is loaded and at least one
  *   bookable or edit-assigned item exists.
  * @property {boolean} formPrefilterValid Required pre-calendar fields
@@ -535,7 +537,32 @@ function useValidationSection({ status, data, draft, availability }) {
     const isSubmitReady = computed(
         () => isCalendarReady.value && canSubmit.value
     );
+    // What still keeps the calendar back, for the empty state: required
+    // choices first; once they're made, loading or no bookable item
+    const missing = computed(() => {
+        const list = [];
+        if (patronSelectionRequired.value && !draft.bookingPatron.value) {
+            list.push("patron");
+        }
+        if (
+            pickupLocationSelectionRequired.value &&
+            !draft.pickupLibraryId.value
+        ) {
+            list.push("pickup_location");
+        }
+        if (list.length) return list;
+        if (
+            status.loading.bookableItems ||
+            (!contextDataReady.value && !data.bookingAvailabilityError.value)
+        ) {
+            list.push("loading");
+        } else if (!dataReady.value || !hasAvailableItems.value) {
+            list.push("no_items");
+        }
+        return list;
+    });
     const readiness = computed(() => ({
+        missing: missing.value,
         dataReady: dataReady.value,
         formPrefilterValid: formPrefilterValid.value,
         hasAvailableItems: hasAvailableItems.value,

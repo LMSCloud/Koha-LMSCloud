@@ -23,9 +23,11 @@
                 $__("Booking period")
             }}</label>
             <div
-                v-show="calendarEnabled"
                 ref="calendarWrapperRef"
                 class="booking-calendar-wrapper"
+                :class="{
+                    'booking-calendar-wrapper--disabled': !calendarEnabled,
+                }"
                 :style="calendarWrapperStyle"
             >
                 <div class="booking-date-picker">
@@ -46,7 +48,10 @@
                         @ready="onPickerReady"
                     >
                         <template #clear-button>
-                            <div class="booking-clear-overlay">
+                            <div
+                                v-if="calendarEnabled"
+                                class="booking-clear-overlay"
+                            >
                                 <button
                                     type="button"
                                     class="btn btn-sm btn-outline-secondary border-0"
@@ -85,80 +90,108 @@
                         </template>
                     </BookingCalendar>
                 </div>
-                <Alert
-                    :id="feedbackId"
-                    class="booking-hover-feedback"
-                    :class="feedbackClasses"
-                    :variant="feedbackDisplay?.variant || 'info'"
-                    role="status"
-                    live="polite"
-                >
-                    {{ feedbackDisplay?.message }}
-                </Alert>
-                <Alert
-                    :id="dayDetailsId"
-                    class="booking-day-details"
-                    :class="{
-                        'booking-day-details--visible':
-                            dayDetailsMarkers.length > 0,
-                    }"
-                    variant="secondary"
-                    role="status"
-                    live="polite"
-                >
-                    <div
-                        v-if="dayDetailsMarkers.length > 0"
-                        class="booking-day-details-summary"
+                <template v-if="calendarEnabled">
+                    <Alert
+                        :id="feedbackId"
+                        class="booking-hover-feedback"
+                        :class="feedbackClasses"
+                        :variant="feedbackDisplay?.variant || 'info'"
+                        role="status"
+                        live="polite"
                     >
+                        {{ feedbackDisplay?.message ?? restingHint }}
+                    </Alert>
+                    <Alert
+                        :id="dayDetailsId"
+                        class="booking-day-details"
+                        :class="{
+                            'booking-day-details--visible':
+                                dayDetailsMarkers.length > 0,
+                        }"
+                        variant="secondary"
+                        role="status"
+                        live="polite"
+                    >
+                        <div
+                            v-if="dayDetailsMarkers.length > 0"
+                            class="booking-day-details-summary"
+                        >
+                            {{
+                                $__("%s of %s items booked").format(
+                                    dayDetailsMarkers.length,
+                                    dayDetailsTotalRelevant
+                                )
+                            }}
+                        </div>
+                        <div
+                            v-for="(marker, index) in dayDetailsMarkers"
+                            :key="`${marker.type}-${index}`"
+                            class="booking-day-details-row"
+                        >
+                            <span
+                                class="booking-marker-dot"
+                                :class="`booking-marker-dot--${marker.type}`"
+                            ></span>
+                            {{ getMarkerDescription(marker) }}
+                        </div>
+                    </Alert>
+                </template>
+                <div
+                    v-else-if="!readiness.availabilityError"
+                    class="booking-calendar-placeholder"
+                >
+                    <i class="fa fa-calendar" aria-hidden="true"></i>
+                    <template v-if="missing.includes('loading')">
+                        {{ $__("Loading availability...") }}
+                    </template>
+                    <template v-else-if="missing.includes('no_items')">
                         {{
-                            $__("%s of %s items booked").format(
-                                dayDetailsMarkers.length,
-                                dayDetailsTotalRelevant
+                            $__(
+                                "No item of this record can be booked with these choices."
                             )
                         }}
-                    </div>
-                    <div
-                        v-for="(marker, index) in dayDetailsMarkers"
-                        :key="`${marker.type}-${index}`"
-                        class="booking-day-details-row"
-                    >
-                        <span
-                            class="booking-marker-dot"
-                            :class="`booking-marker-dot--${marker.type}`"
-                        ></span>
-                        {{ getMarkerDescription(marker) }}
-                    </div>
-                </Alert>
-            </div>
-            <div
-                v-if="!calendarEnabled && !readiness.availabilityError"
-                class="booking-calendar-placeholder"
-            >
-                <i class="fa fa-calendar" aria-hidden="true"></i>
-                {{
-                    $__(
-                        "The booking calendar isn't available yet - select a patron, pickup location, and item type or item, and confirm bookings are available for this record"
-                    )
-                }}
-            </div>
-            <div
-                v-else-if="!calendarEnabled && readiness.availabilityError"
-                class="booking-calendar-placeholder booking-calendar-placeholder--error"
-            >
-                <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
-                {{
-                    $__(
-                        "Booking availability could not be loaded for this selection."
-                    )
-                }}
-                <button
-                    type="button"
-                    class="btn btn-link"
-                    :disabled="retryingAvailability"
-                    @click="retryAvailability"
+                    </template>
+                    <template v-else-if="missing.length">
+                        {{ $__("To pick dates, choose:") }}
+                        <ul class="booking-calendar-missing">
+                            <li v-if="missing.includes('patron')">
+                                {{ $__("a patron") }}
+                            </li>
+                            <li v-if="missing.includes('pickup_location')">
+                                {{ $__("a pickup location") }}
+                            </li>
+                        </ul>
+                    </template>
+                    <template v-else>
+                        {{
+                            $__(
+                                "The booking calendar isn't available yet - select a patron, pickup location, and item type or item, and confirm bookings are available for this record"
+                            )
+                        }}
+                    </template>
+                </div>
+                <div
+                    v-else
+                    class="booking-calendar-placeholder booking-calendar-placeholder--error"
                 >
-                    {{ $__("Retry") }}
-                </button>
+                    <i
+                        class="fa fa-exclamation-triangle"
+                        aria-hidden="true"
+                    ></i>
+                    {{
+                        $__(
+                            "Booking availability could not be loaded for this selection."
+                        )
+                    }}
+                    <button
+                        type="button"
+                        class="btn btn-link"
+                        :disabled="retryingAvailability"
+                        @click="retryAvailability"
+                    >
+                        {{ $__("Retry") }}
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -191,7 +224,7 @@ import {
 import { formatYMD, toDay } from "../../lib/booking/dates.js";
 import type { CalendarMarker } from "../../lib/booking/types/bookings.d.ts";
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
         stepNumber: number;
         calendarEnabled?: boolean;
@@ -286,6 +319,7 @@ const {
 } = storeToRefs(store);
 
 const retryingAvailability = ref(false);
+const missing = computed<string[]>(() => readiness.value?.missing ?? []);
 
 /**
  * Retry the availability fetch for the current context after a failure.
@@ -367,6 +401,10 @@ const initialViewport = computed(() => {
 const composedDisabled = computed(() => {
     const fn = disabledFn.value;
     const map = disabledByDate.value;
+    if (!props.calendarEnabled) {
+        const spec = { reason: $__("Unavailable"), severity: "hard" as const };
+        return () => spec;
+    }
     return (date: Date) => {
         if (fn(date)) {
             return { reason: $__("Unavailable"), severity: "hard" as const };
@@ -578,8 +616,20 @@ function observeCalendarWidth(container: HTMLElement): void {
 
 type FeedbackVariant = "info" | "warning" | "danger";
 
+// Line 1 under the calendar always says what to do next; hovering a day
+// replaces it with that day's hint or reason
+const restingHint = computed(() => {
+    const range = selectedDateRange.value ?? [];
+    if (range.length === 0) return $__("Select a start date");
+    if (range.length === 1) return $__("Select an end date");
+    const days = toDay(range[1]).diff(toDay(range[0]), "day") + 1;
+    return days === 1 ? $__("1 day") : $__("%s days").format(days);
+});
+
 const feedbackClasses = computed(() =>
-    feedbackDisplay.value ? ["booking-hover-feedback--visible"] : []
+    feedbackDisplay.value || restingHint.value
+        ? ["booking-hover-feedback--visible"]
+        : []
 );
 
 /**
@@ -972,7 +1022,8 @@ const clearDateRange = (): void => {
 /* As wide as the calendar (--booking-calendar-render-width, see
    observeCalendarWidth), so the panels line up with it and the legend. */
 .booking-hover-feedback,
-.booking-day-details {
+.booking-day-details,
+.booking-calendar-placeholder {
     width: var(--booking-calendar-render-width, 100%);
 }
 
