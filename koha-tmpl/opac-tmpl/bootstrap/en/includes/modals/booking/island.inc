@@ -5,6 +5,14 @@
 [% USE AdditionalFields %]
 
 [% SET booking_additional_fields = AdditionalFields.with_authorised_values({ tablename => 'bookings' }) %]
+[%# LMSCloud: a quieter calendar look, see the stylesheet %]
+[% Asset.css("css/lmscloud-booking-calendar.css") | $raw %]
+[% PROCESS 'i18n.inc' %]
+<style nonce="[% Koha.CSPNonce | $raw %]">
+    body {
+        --lms-booking-details-idle: "[% t('Point at a day to see its bookings') | html %]";
+    }
+</style>
 <div id="booking-modal-mount">
     <booking-modal
         biblionumber="[% biblionumber | html %]"
