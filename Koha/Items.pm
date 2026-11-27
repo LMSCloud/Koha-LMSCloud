@@ -224,12 +224,16 @@ sub filter_out_lost {
 
   my $filterd_items = $items->filter_by_bookable;
 
-Returns a new resultset, containing only those items that are allowed to be booked.
+Returns a new resultset, containing only those items that are allowed to be booked:
+items flagged bookable, and items without a flag whose item type, or one of its
+parents, is bookable (see Koha::ItemType::effective_bookable).
 
 =cut
 
 sub filter_by_bookable {
     my ($self) = @_;
+
+    my $bookable_itypes = [ map { $_->itemtype } grep { $_->effective_bookable } Koha::ItemTypes->search->as_list ];
 
     if ( !C4::Context->preference('item-level_itypes') ) {
         return $self->search(
@@ -237,8 +241,7 @@ sub filter_by_bookable {
                 { bookable => 1 },
                 {
                     bookable              => undef,
-                    'biblioitem.itemtype' =>
-                        { -in => [ Koha::ItemTypes->search( { bookable => 1 } )->get_column('itemtype') ] }
+                    'biblioitem.itemtype' => { -in => $bookable_itypes }
                 },
             ],
             { join => 'biblioitem' }
@@ -250,7 +253,7 @@ sub filter_by_bookable {
             { bookable => 1 },
             {
                 bookable => undef,
-                itype    => { -in => [ Koha::ItemTypes->search( { bookable => 1 } )->get_column('itemtype') ] }
+                itype    => { -in => $bookable_itypes }
             },
         ]
     );
