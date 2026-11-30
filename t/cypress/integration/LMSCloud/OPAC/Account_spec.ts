@@ -214,6 +214,25 @@ describe("LMSCloud OPAC account", () => {
                 "Active"
             );
         });
+
+        it("labels a checked-out booking as checked out", function () {
+            cy.task("insertSampleBooking", {
+                item: this.biblio.items[0],
+                patron: this.patron,
+                start_date: dayjs().startOf("day").toISOString(),
+                end_date: dayjs().add(2, "day").endOf("day").toISOString(),
+            });
+            // Checking out the booked item turns the booking into issued
+            checkoutItem();
+
+            opacLogin(this.patron);
+            cy.visitOpac("/cgi-bin/koha/opac-user.pl");
+            cy.get("#opac-user-bookings-tab").click();
+            cy.get("#opac-user-bookings-table td.status .badge").should(
+                "have.text",
+                "Checked out"
+            );
+        });
     });
 
     it("lists charges with their type in a separate column", function () {

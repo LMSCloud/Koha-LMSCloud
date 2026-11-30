@@ -196,8 +196,10 @@ describe("LMSCloud OPAC detail", () => {
         cy.get("#bookingst tbody")
             .contains("tr", own_item.external_id)
             .find("td")
-            .first()
-            .should("contain", this.patron.surname);
+            .then($cells => {
+                expect($cells.eq(0).text()).to.contain(this.patron.surname);
+                expect($cells.eq(5).text().trim()).to.equal("Active");
+            });
         cy.get("#bookingst tbody")
             .contains("tr", other_item.external_id)
             .find("td")
