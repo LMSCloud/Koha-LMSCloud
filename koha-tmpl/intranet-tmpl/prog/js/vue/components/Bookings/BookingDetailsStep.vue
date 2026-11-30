@@ -47,7 +47,9 @@
                     <span class="visually-hidden">{{ $__("Loading...") }}</span>
                 </template>
             </v-select>
-            <span class="required">{{ $__("Required") }}</span>
+            <span v-if="!selectedPickupLibraryId" class="required">{{
+                $__("Required")
+            }}</span>
             <span
                 v-if="
                     constrainedFlags.pickupLocations &&

@@ -69,9 +69,11 @@
                             </div>
                         </template>
                         <template #required>
-                            <span class="required booking-period-required">{{
-                                $__("Required")
-                            }}</span>
+                            <span
+                                v-if="(selectedDateRange?.length ?? 0) < 2"
+                                class="required booking-period-required"
+                                >{{ $__("Required") }}</span
+                            >
                         </template>
                         <template #legend>
                             <div class="calendar-legend">

@@ -73,7 +73,9 @@
                 <slot name="spinner">{{ $__("Loading...") }}</slot>
             </template>
         </v-select>
-        <span v-if="required" class="required">{{ $__("Required") }}</span>
+        <span v-if="required && !selectedPatron" class="required">{{
+            $__("Required")
+        }}</span>
     </div>
 </template>
 
