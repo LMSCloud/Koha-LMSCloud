@@ -25,6 +25,7 @@ use LWP::UserAgent;
 use Scalar::Util qw( blessed );
 use JSON         qw( from_json decode_json encode_json );
 use Try::Tiny    qw( catch try );
+use URI;
 
 use Koha::Exceptions;
 
@@ -47,9 +48,25 @@ sub get {
 
     my $service_url = $query_params_array[0]->{url};
 
+    my $uri    = $service_url ? URI->new($service_url) : undef;
+    my $scheme = $uri         ? $uri->scheme           : undef;
+    my $host   = $uri         ? $uri->host             : undef;
+    unless ( $scheme && lc($scheme) eq 'https' && $host && lc($host) eq 'registry.countermetrics.org' ) {
+        return $c->render(
+            status  => 400,
+            openapi => {
+                error      => "Only https URLs to registry.countermetrics.org are allowed",
+                error_code => 'invalid_query'
+            }
+        );
+    }
+
     my $request = HTTP::Request->new( GET => $service_url );
 
-    my $ua       = LWP::UserAgent->new;
+    my $ua = LWP::UserAgent->new(
+        protocols_allowed => ['https'],
+        timeout           => 5,
+    );
     my $response = $ua->simple_request($request);
 
     if ( $response->code >= 400 ) {
@@ -67,7 +84,7 @@ sub get {
                 }
             }
         }
-        warn sprintf "ERROR - Counter registry API %s returned %s - %s\n",
+        warn sprintf "ERROR - Sushi service API %s returned %s - %s\n",
             $service_url,
             $response->code, $message;
         if ( $response->code == 404 ) {
@@ -76,7 +93,7 @@ sub get {
             Koha::Exceptions::Authorization::Unauthorized->throw($message);
         } else {
             die sprintf
-                "ERROR requesting Counter registry API\n%s\ncode %s: %s\n",
+                "ERROR requesting Sushi service API\n%s\ncode %s: %s\n",
                 $service_url,
                 $response->code,
                 $message;

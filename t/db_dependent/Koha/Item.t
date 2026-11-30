@@ -405,6 +405,8 @@ subtest 'return_claim accessor' => sub {
 subtest 'tracked_links relationship' => sub {
     plan tests => 3;
 
+    $schema->storage->txn_begin;
+
     my $biblio = $builder->build_sample_biblio();
     my $item   = $builder->build_sample_item(
         {
@@ -418,6 +420,8 @@ subtest 'tracked_links relationship' => sub {
     my $link2 = $builder->build( { source => 'Linktracker', value => { itemnumber => $item->itemnumber } } );
 
     is( $item->tracked_links()->count, 2, "Two tracked links found" );
+
+    $schema->storage->txn_rollback;
 };
 
 subtest 'is_bundle tests' => sub {
@@ -1272,6 +1276,8 @@ subtest 'store check barcodes' => sub {
     $item->barcode(undef)->store();
     $item->discard_changes;
     is( $item->barcode, undef, 'undef barcodes remain undef' );
+
+    $schema->storage->txn_rollback;
 };
 
 subtest 'deletion' => sub {
