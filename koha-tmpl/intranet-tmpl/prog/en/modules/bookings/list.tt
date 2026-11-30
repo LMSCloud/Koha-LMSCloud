@@ -230,12 +230,6 @@
                     bookings_table.DataTable().ajax.reload();
                 })
                 .build({
-                    end_date: ({ filters, isNotApplied }) => {
-                        if (isNotApplied(filters['filter-expired'])) {
-                            let today = new Date();
-                            return { ">=": today.toISOString() };
-                        }
-                    },
                     status: ({ filters, isNotApplied }) => {
                         const defaults = ["new", "issued"];
                         const filtered = [...defaults];
