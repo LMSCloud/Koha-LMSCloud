@@ -45,6 +45,16 @@ function mountWithFixtures(props = {}) {
 }
 
 describe("BookingDetailsStep", () => {
+    it("shows the pickup location as required only until one is chosen", () => {
+        mountWithFixtures();
+        cy.contains("span.required", "Required").should("be.visible");
+    });
+
+    it("hides the required marker once a pickup location is chosen", () => {
+        mountWithFixtures({ pickupLibraryId: "MAIN" });
+        cy.contains("span.required", "Required").should("not.exist");
+    });
+
     it("renders pickup location, item type, and item selects when both flags are enabled", () => {
         mountWithFixtures();
 

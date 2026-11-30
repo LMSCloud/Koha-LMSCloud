@@ -25,6 +25,20 @@ describe("PatronSelect", () => {
         cy.contains(".required", "Required").should("be.visible");
     });
 
+    it("drops the required marker once a patron is chosen", () => {
+        cy.mount(PatronSelect, {
+            props: {
+                modelValue: { value: 1, label: "Doe, Jane" },
+                options: [],
+                label: "Patron",
+                required: true,
+            },
+        });
+
+        cy.contains("label.required", "Patron").should("exist");
+        cy.contains("span.required", "Required").should("not.exist");
+    });
+
     it("emits update:modelValue when an option is selected", () => {
         const onUpdate = cy.stub().as("onUpdate");
         cy.mount(PatronSelect, {

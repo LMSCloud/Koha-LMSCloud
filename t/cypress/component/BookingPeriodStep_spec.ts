@@ -193,6 +193,17 @@ describe("BookingPeriodStep — accessibility", () => {
         cy.contains("span.required", "Required").should("be.visible");
     });
 
+    it("drops the required marker once a range is chosen", () => {
+        mountStep({
+            selectedDateRange: [
+                "2026-03-10T00:00:00.000Z",
+                "2026-03-12T00:00:00.000Z",
+            ],
+        });
+        cy.get("#booking_period").should("have.attr", "required");
+        cy.contains("span.required", "Required").should("not.exist");
+    });
+
     it("associates focused conflicts with item labels without exposing internal IDs", () => {
         cy.intercept("GET", "**/api/v1/biblios/1/items*", {
             body: [
