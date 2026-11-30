@@ -98,6 +98,20 @@ describe("LMSCloud record bookings list", () => {
         rowOf(cancelled_item).find(".badge").should("contain", "Cancelled");
     });
 
+    it("offers no checkout for an item that is not for loan", function () {
+        const new_item = this.biblio.items[0];
+        visitList();
+        rowOf(new_item).find(".checkout-action").should("exist");
+
+        cy.task("query", {
+            sql: "UPDATE items SET notforloan = 1 WHERE itemnumber = ?",
+            values: [new_item.item_id],
+        });
+        visitList();
+        rowOf(new_item).find(".edit-action").should("exist");
+        rowOf(new_item).find(".checkout-action").should("not.exist");
+    });
+
     it("lists bookings whose period has ended", function () {
         const new_item = this.biblio.items[0];
         cy.task("insertSampleBooking", {
