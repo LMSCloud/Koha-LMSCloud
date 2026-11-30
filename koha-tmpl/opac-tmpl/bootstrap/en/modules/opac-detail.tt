@@ -1117,7 +1117,20 @@
                                                 <td data-order="[% booking.start_date | html %]">[% booking.start_date | $KohaDates %]</td>
                                                 <td data-order="[% booking.end_date | html %]">[% booking.end_date | $KohaDates %]</td>
                                                 [% IF is_own_booking %]
-                                                    <td>[% booking.status | html %]</td>
+                                                    <td>
+                                                        [% SWITCH booking.status %]
+                                                        [% CASE 'new' %]
+                                                            <span>Active</span>
+                                                        [% CASE 'issued' %]
+                                                            <span>Checked out</span>
+                                                        [% CASE 'completed' %]
+                                                            <span>Completed</span>
+                                                        [% CASE 'cancelled' %]
+                                                            <span>Cancelled</span>
+                                                        [% CASE %]
+                                                            [% booking.status | html %]
+                                                        [% END %]
+                                                    </td>
                                                 [% ELSE %]
                                                     <td>&mdash;</td>
                                                 [% END %]

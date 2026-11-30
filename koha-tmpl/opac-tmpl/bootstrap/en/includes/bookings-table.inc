@@ -49,6 +49,8 @@
                         [% IF BOOKING.cancellation_reason %]
                             <br /><small class="text-muted">[% BOOKING.cancellation_reason | html %]</small>
                         [% END %]
+                    [% ELSIF BOOKING.status == 'issued' %]
+                        <span class="badge text-bg-info">Checked out</span>
                     [% ELSIF BOOKING.status == 'completed' %]
                         <span class="badge text-bg-success">Completed</span>
                     [% ELSE %]
