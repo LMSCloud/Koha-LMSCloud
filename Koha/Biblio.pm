@@ -414,10 +414,12 @@ sub check_booking {
         }
     );
 
-    my $booked_count =
+    # An item booked more than once within the period is still one item
+    my $other_bookings =
         defined($booking_id)
-        ? $existing_bookings->search( { booking_id => { '!=' => $booking_id } } )->count
-        : $existing_bookings->count;
+        ? $existing_bookings->search( { booking_id => { '!=' => $booking_id } } )
+        : $existing_bookings;
+    my $booked_count = $other_bookings->_resultset->search( {}, { columns => ['item_id'], distinct => 1 } )->count;
 
     # Only count checkouts on bookable items; checkouts on non-bookable
     # sibling items should not reduce the pool of available bookable items.
