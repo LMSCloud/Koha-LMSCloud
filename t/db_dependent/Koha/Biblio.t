@@ -18,7 +18,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 42;
+use Test::More tests => 43;
 use Test::Exception;
 use Test::Warn;
 
@@ -2617,6 +2617,64 @@ subtest 'check_booking tests' => sub {
             "Checkout on bookable item correctly reduces availability"
         );
     };
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'check_booking() counts each booked item once' => sub {
+    plan tests => 2;
+
+    $schema->storage->txn_begin;
+
+    my $biblio = $builder->build_sample_biblio();
+    my ( $booked_item, $free_item ) =
+        map { $builder->build_sample_item( { biblionumber => $biblio->biblionumber, bookable => 1 } ) } 1 .. 2;
+
+    my $start = dt_from_string()->add( days => 10 )->truncate( to => 'day' );
+    my $end   = $start->clone->add( days => 7 );
+
+    # Two back-to-back bookings of the same item, both within the period
+    for my $period (
+        [ $start->clone->subtract( days => 3 ), $start->clone->add( days => 2 ) ],
+        [ $start->clone->add( days => 3 ),      $end->clone->add( days => 3 ) ]
+        )
+    {
+        $builder->build_object(
+            {
+                class => 'Koha::Bookings',
+                value => {
+                    biblio_id  => $biblio->biblionumber,
+                    item_id    => $booked_item->itemnumber,
+                    start_date => $period->[0],
+                    end_date   => $period->[1],
+                    status     => 'new',
+                }
+            }
+        );
+    }
+
+    is(
+        $biblio->check_booking( { start_date => $start, end_date => $end } ), 1,
+        'Two bookings of one item leave the other item free'
+    );
+
+    $builder->build_object(
+        {
+            class => 'Koha::Bookings',
+            value => {
+                biblio_id  => $biblio->biblionumber,
+                item_id    => $free_item->itemnumber,
+                start_date => $start,
+                end_date   => $end,
+                status     => 'new',
+            }
+        }
+    );
+
+    is(
+        $biblio->check_booking( { start_date => $start, end_date => $end } ), 0,
+        'No item is left once every item is booked'
+    );
 
     $schema->storage->txn_rollback;
 };
