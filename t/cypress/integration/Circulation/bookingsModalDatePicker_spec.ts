@@ -664,7 +664,9 @@ describe("Booking Modal Date Picker Tests", () => {
                 fp.currentMonth !== clearZoneStart.month() ||
                 fp.currentYear !== clearZoneStart.year()
             ) {
-                fp.jumpToDate(clearZoneStart.toDate());
+                // An ISO string, as a Date built in the runner context
+                // fails flatpickr's `instanceof Date` check in the AUT
+                fp.jumpToDate(clearZoneStart.format("YYYY-MM-DD"));
                 throw new Error("Jumped to target month, retrying assertion");
             }
 
