@@ -485,7 +485,12 @@ export function getBookingTableColumns(
                             <i class="fa fa-trash" aria-hidden="true"></i> ${__("Cancel")}
                         </button>`;
                 }
-                if (showConvertToCheckoutAction) {
+                // An item that is not for loan (itself or by its item type)
+                // can't be checked out, so don't offer it
+                if (
+                    showConvertToCheckoutAction &&
+                    !Number(row.item?.effective_not_for_loan_status)
+                ) {
                     const patronName = row.patron
                         ? [row.patron.firstname, row.patron.surname]
                               .filter(Boolean)

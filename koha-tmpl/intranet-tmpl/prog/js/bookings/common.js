@@ -157,9 +157,12 @@ window.BookingsTable = (function () {
                 `.format(escape_str(row.booking_id), __("Cancel"));
             }
 
+            // An item that is not for loan (itself or by its item type)
+            // can't be checked out, so don't offer it
             if (
                 permissions.CAN_user_circulate_circulate_remaining_permissions &&
-                row.item
+                row.item &&
+                !Number(row.item.effective_not_for_loan_status)
             ) {
                 const csrf_token = document
                     .querySelector('meta[name="csrf-token"]')
