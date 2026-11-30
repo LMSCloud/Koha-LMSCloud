@@ -98,6 +98,22 @@ describe("LMSCloud record bookings list", () => {
         rowOf(cancelled_item).find(".badge").should("contain", "Cancelled");
     });
 
+    it("lists bookings whose period has ended", function () {
+        const new_item = this.biblio.items[0];
+        cy.task("insertSampleBooking", {
+            item: new_item,
+            patron: this.objects.patron,
+            start_date: dayjs().subtract(6, "day").startOf("day").toISOString(),
+            end_date: dayjs().subtract(4, "day").endOf("day").toISOString(),
+        });
+        visitList();
+
+        cy.get("#bookings_table tbody tr").should("have.length", 3);
+        cy.get("#bookings_table tbody")
+            .find(`tr:contains("${new_item.external_id}")`)
+            .should("have.length", 2);
+    });
+
     it("offers the actions that fit each booking's status", function () {
         const [new_item, , issued_item] = this.biblio.items;
         visitList();
