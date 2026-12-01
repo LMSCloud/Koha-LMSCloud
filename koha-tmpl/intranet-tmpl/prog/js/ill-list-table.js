@@ -513,7 +513,7 @@ $(document).ready(function () {
                             return "";
                         }
                         return $biblio_to_html(row.biblio, {
-                            biblio_id_only: 1,
+                            biblio_id_only: 0,
                             link: 1,
                         });
                     },
