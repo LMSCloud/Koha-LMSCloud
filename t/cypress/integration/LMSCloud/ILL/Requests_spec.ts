@@ -1,7 +1,7 @@
 /**
  * Staff ILL requests: the LMSCloud default, completed and per backend request
- * lists and the handling of unknown requests, on community's ILL module with
- * its Standard backend.
+ * lists, the linked record's title and the handling of unknown requests, on
+ * community's ILL module with its Standard backend.
  */
 
 /**
@@ -11,14 +11,14 @@
  * @param {string} title
  * @returns {Cypress.Chainable<Object>} the created request
  */
-function addRequest(patron, title) {
+function addRequest(patron, title, extra = []) {
     return cy.task("apiPost", {
         endpoint: "/api/v1/ill/requests",
         body: {
             ill_backend_id: "Standard",
             patron_id: patron.patron_id,
             library_id: patron.library_id,
-            extended_attributes: [{ type: "title", value: title }],
+            extended_attributes: [{ type: "title", value: title }, ...extra],
         },
     });
 }
@@ -123,6 +123,30 @@ describe("LMSCloud ILL requests", () => {
         listRows()
             .should("have.length", 1)
             .and("contain", `${this.title} open`);
+    });
+
+    it("shows the title of the linked record", function () {
+        // The Standard backend creates a record for book requests only
+        addRequest(this.objects.patron, `${this.title} book`, [
+            { type: "isbn", value: "9783161484100" },
+        ]).then(request => {
+            expect(request.biblio_id, "linked record").to.be.a("number");
+            cy.wrap(request.biblio_id).as("biblio_id");
+        });
+
+        cy.visit("/cgi-bin/koha/ill/ill-requests.pl");
+        cy.get("#illfilter_keyword").type(this.title);
+        cy.get("#illfilter_form").submit();
+        cy.get("@biblio_id").then(biblio_id => {
+            listRows()
+                .should("have.length", 1)
+                .find(`a[href$="detail.pl?biblionumber=${biblio_id}"]`)
+                .should("contain", `${this.title} book`);
+        });
+
+        cy.get("@biblio_id").then(biblio_id =>
+            cy.task("apiDelete", { endpoint: `/api/v1/biblios/${biblio_id}` })
+        );
     });
 
     it("finds requests by the patron's name", function () {
