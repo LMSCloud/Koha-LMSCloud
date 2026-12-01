@@ -581,7 +581,7 @@
                     <table>
                         <thead>
                             <tr>
-                                [% IF ( CoverImagePlugins || AmazonCoverImages  || LocalCoverImages || ( SyndeticsCovers ) || (Koha.Preference('CustomCoverImages') && Koha.Preference('CustomCoverImagesURL')) ) %]
+                                [% IF ( Koha.Preference('EKZCover') || Koha.Preference('DivibibEnabled') || CoverImagePlugins || AmazonCoverImages  || LocalCoverImages || ( SyndeticsCovers ) || (Koha.Preference('CustomCoverImages') && Koha.Preference('CustomCoverImagesURL')) ) %]
                                     <th>&nbsp;</th>
                                 [% END %]
                                 <th colspan="2">Results</th>
@@ -593,7 +593,7 @@
                         <tbody>
                             [% FOREACH SEARCH_RESULT IN SEARCH_RESULTS %]
                                 <tr id="row[% SEARCH_RESULT.biblionumber | html %]">
-                                    [% IF ( CoverImagePlugins || AmazonCoverImages  || LocalCoverImages || IntranetCoce || ( SyndeticsCovers ) || (Koha.Preference('CustomCoverImages') && Koha.Preference('CustomCoverImagesURL')) ) %]
+                                    [% IF ( Koha.Preference('EKZCover') || Koha.Preference('DivibibEnabled') || CoverImagePlugins || AmazonCoverImages  || LocalCoverImages || IntranetCoce || ( SyndeticsCovers ) || (Koha.Preference('CustomCoverImages') && Koha.Preference('CustomCoverImagesURL')) ) %]
                                         <td
                                             class="bookcoverimg"
                                             data-biblionumber="[% SEARCH_RESULT.biblionumber | html %]"
