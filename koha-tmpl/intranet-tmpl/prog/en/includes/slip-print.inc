@@ -12,8 +12,15 @@
             // which includes the load event, and return at once. Called after it,
             // print() returns once the print dialog is closed
             setTimeout(function () {
+                const started = Date.now();
                 window.print();
-                window.close();
+                // Silent printing (Firefox print.always_print_silent) returns
+                // at once and prints in the background; closing a popup window
+                // at once cancels that print, so wait as 22.11 did
+                const delay = Date.now() - started < 500 ? 1000 : 0;
+                setTimeout(function () {
+                    window.close();
+                }, delay);
             });
         });
     [% END %]
