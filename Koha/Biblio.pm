@@ -1074,10 +1074,15 @@ sub get_volumes_query {
     # Only build volumes query if we're in a 'Set' record
     # or we have a monographic series.
     # For monographic series the check on LDR 7 in (b or i or s) is omitted
-    my $leader19 = substr( $marc->leader, 19, 1 );
-    my $pf008    = $marc->field('008') || '';
-    my $mseries  = ( $pf008 && substr( $pf008->data(), 21, 1 ) eq 'm' ) ? 1 : 0;
-    return unless ( $leader19 eq 'a' || $mseries );
+    # LMSCloud: also build it for periodicals (008/21 = p, LDR 7 in b, i or s),
+    # so that the XSLT can show the link to their issues again
+    my $leader07   = substr( $marc->leader, 7,  1 );
+    my $leader19   = substr( $marc->leader, 19, 1 );
+    my $pf008      = $marc->field('008') || '';
+    my $pf008_21   = $pf008 ? substr( $pf008->data(), 21, 1 ) : '';
+    my $mseries    = ( $pf008_21 eq 'm' ) ? 1 : 0;
+    my $periodical = ( $pf008_21 eq 'p' && $leader07 =~ /^[bis]$/ ) ? 1 : 0;
+    return unless ( $leader19 eq 'a' || $mseries || $periodical );
 
     my $builder = Koha::SearchEngine::QueryBuilder->new( { index => $Koha::SearchEngine::BIBLIOS_INDEX } );
 

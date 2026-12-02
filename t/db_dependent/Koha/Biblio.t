@@ -18,7 +18,7 @@
 use Modern::Perl;
 
 use Test::NoWarnings;
-use Test::More tests => 43;
+use Test::More tests => 44;
 use Test::Exception;
 use Test::Warn;
 
@@ -1036,6 +1036,52 @@ subtest 'get_volumes_query' => sub {
 
     $schema->storage->txn_rollback;
 
+};
+
+subtest 'get_volumes_query() for periodicals' => sub {
+    plan tests => 3;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'UseControlNumber', '0' );
+
+    my $biblio       = $builder->build_sample_biblio();
+    my $biblionumber = $biblio->biblionumber;
+    my $record       = $biblio->metadata->record;
+
+    # A serial (LDR 7 = s) that is neither a set (LDR 19) nor a monographic series
+    my $ldr = $record->leader();
+    substr( $ldr, 7,  1 ) = 's';
+    substr( $ldr, 19, 1 ) = ' ';
+    $record->leader($ldr);
+    $record->delete_fields( $record->field('008') );
+    $record->insert_fields_ordered( MARC::Field->new( '008', ( ' ' x 21 ) . 'n' . ( ' ' x 18 ) ) );
+    C4::Biblio::ModBiblio( $record, $biblionumber );
+    $biblio = Koha::Biblios->find($biblionumber);
+
+    is( $biblio->get_volumes_query, undef, "No volumes query for a serial that is no periodical" );
+
+    $record = $biblio->metadata->record;
+    $record->field('008')->update( ( ' ' x 21 ) . 'p' . ( ' ' x 18 ) );
+    C4::Biblio::ModBiblio( $record, $biblionumber );
+    $biblio = Koha::Biblios->find($biblionumber);
+
+    is(
+        $biblio->get_volumes_query,
+        "(title-series,phr:(\"Some boring read\") OR Host-item,phr:(\"Some boring read\") NOT (bib-level:a OR bib-level:b))",
+        "Volumes query for a periodical (008/21 = p)"
+    );
+
+    $record = $biblio->metadata->record;
+    $ldr    = $record->leader();
+    substr( $ldr, 7, 1 ) = 'm';
+    $record->leader($ldr);
+    C4::Biblio::ModBiblio( $record, $biblionumber );
+    $biblio = Koha::Biblios->find($biblionumber);
+
+    is( $biblio->get_volumes_query, undef, "No volumes query for a monograph with 008/21 = p" );
+
+    $schema->storage->txn_rollback;
 };
 
 subtest 'generate_marc_host_field' => sub {
