@@ -747,7 +747,16 @@ $(document).ready(function () {
         if (!$.fn.multipleSelect || !$("#illfilter_status").length) {
             return;
         }
-        $("#illfilter_status").children().remove();
+        // LMSCloud: remove a previously created multipleSelect widget completely
+        // (its position relative to the select differs between plugin versions),
+        // otherwise every rebuild leaves a dead widget behind
+        var $illStatus = $("#illfilter_status");
+        if ($illStatus.data("multipleSelect")) {
+            try { $illStatus.multipleSelect("destroy"); } catch (e) {}
+        }
+        $illStatus.parent().find(".ms-parent").remove();
+        $illStatus.removeData("multipleSelect").show();
+        $illStatus.children().remove();
         // LMSCloud: translate status display names where available
         if (typeof translateStatusName === "function") {
             statuses.forEach(function (status) {
