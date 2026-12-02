@@ -1,9 +1,25 @@
 [% USE HtmlScrubber %]
+[% PROCESS 'i18n.inc' %]
 <li class="userdebarred blocker">
     <strong>Your account has been frozen</strong>
     <ul>
         [% FOREACH restriction IN logged_in_user.restrictions %]
             <li class="[% restriction.type.code | lower | html %]_restriction">
+                <strong class="restriction_type">
+                    [%- SWITCH restriction.type.display_text -%]
+
+                    [%- CASE 'Manual' -%]
+                        [%- t("Manual") | html -%]
+                    [%- CASE 'Overdues' -%]
+                        [%- t("Overdues") | html -%]
+                    [%- CASE 'Suspension' -%]
+                        [%- t("Suspension") | html -%]
+                    [%- CASE 'Discharge' -%]
+                        [%- t("Discharge") | html -%]
+                    [%- CASE -%]
+                        [%- restriction.type.display_text | html -%]
+                    [%- END -%]:
+                </strong>
                 <span class="restriction_expiration">
                     [% IF restriction.expiration %]
                         <strong>Restriction expiring [% restriction.expiration | $KohaDates %]</strong>
