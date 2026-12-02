@@ -209,6 +209,7 @@ foreach my $item ( @{$items} ) {
         font_size        => $layout->get_attr('font_size'),
         scale_width      => $layout->get_attr('scale_width'),
         scale_height     => $layout->get_attr('scale_height'),
+        line_height      => $layout->get_attr('line_height'),
         callnum_split    => $layout->get_attr('callnum_split'),
         justify          => $layout->get_attr('text_justify'),
         format_string    => $layout->get_attr('format_string'),
