@@ -212,9 +212,11 @@ if ( $op eq 'cud-create' ) {
             my $letter = C4::Letters::GetPreparedLetter(
                 module      => 'members',
                 letter_code => 'OPAC_REG_VERIFY',
+                branchcode  => $borrower{branchcode},
                 lang        => 'default',           # Patron does not have a preferred language defined yet
                 tables      => {
                     borrower_modifications => $verification_token,
+                    branches               => $borrower{branchcode},
                 },
             );
 
