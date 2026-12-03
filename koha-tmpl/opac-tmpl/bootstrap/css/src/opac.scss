@@ -3561,7 +3561,7 @@ label.hotlink-entry {
 #shelfbrowser img {
     max-height: 250px;
 }
-.ui-tabs .ui-tabs-panel, #user_summary, #opac-main .newsitem {
+.ui-tabs .ui-tabs-panel, #user_summary, #opac-main .newsitem, #opac-main #login {
     border: 1px solid #d8d8d8; 
     border-radius: 5px;
     -moz-border-radius: 5px;
@@ -3622,10 +3622,7 @@ td .ekzcover {
     max-width: unset;
 }
 #opac-main #login {
-    border: var(--bs-border-width) solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius);
-    box-shadow: var(--bs-box-shadow-sm);
-    padding: 1rem;
+    padding: 1em 1.4em;
 }
 #header-region .navbar i {
     color: white;
