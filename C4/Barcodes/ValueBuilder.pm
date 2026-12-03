@@ -47,9 +47,21 @@ sub get_barcode {
     my $nextnum = 0;
     my $year    = substr( $args->{year}, -2 );
     my $month   = $args->{mon};
-    my $query   = "SELECT MAX(CAST(SUBSTRING(barcode,-4) AS signed)) AS number FROM items WHERE barcode REGEXP ?";
-    my $sth     = C4::Context->dbh->prepare($query);
-    $sth->execute("^[-a-zA-Z0-9]{1,}$year$month");
+
+    # Count only barcodes of the form <prefix><yymm><4 digits>. A prefix with
+    # digits must be an existing branch code, so other numeric barcodes that
+    # happen to contain yymm don't move the sequence.
+    my $query = q{
+        SELECT MAX(CAST(SUBSTRING(barcode,-4) AS signed)) AS number
+        FROM items
+        WHERE barcode REGEXP ?
+          AND (
+            barcode REGEXP ?
+            OR LEFT(barcode, CHAR_LENGTH(barcode) - 8) IN (SELECT branchcode FROM branches)
+          )
+    };
+    my $sth = C4::Context->dbh->prepare($query);
+    $sth->execute( "^[-a-zA-Z0-9]+${year}${month}[0-9]{4}\$", "^[-a-zA-Z]+${year}${month}[0-9]{4}\$" );
     while ( my ($count) = $sth->fetchrow_array ) {
         $nextnum = $count if $count;
         $nextnum = 0      if $nextnum == 9999;    # this sequence only allows for cataloging 9999 items per month
