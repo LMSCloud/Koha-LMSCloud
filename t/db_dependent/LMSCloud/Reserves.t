@@ -17,8 +17,10 @@
 # along with Koha; if not, see <https://www.gnu.org/licenses>.
 
 use Modern::Perl;
-use Test::More tests => 10;
+use Test::More tests => 11;
 use Test::NoWarnings;
+use Test::MockModule;
+use Test::Mojo;
 
 use File::Slurp qw( read_file );
 
@@ -26,11 +28,13 @@ use Koha::Database;
 use t::lib::TestBuilder;
 use t::lib::Mocks;
 
-use C4::Reserves    qw( IsAvailableForItemLevelRequest ItemsAnyAvailableAndNotRestricted );
+use C4::Reserves    qw( AddReserve IsAvailableForItemLevelRequest ItemsAnyAvailableAndNotRestricted );
 use C4::Circulation qw( GetBranchItemRule );
 use Koha::Libraries;
 use Koha::CirculationRules;
 use Koha::Policy::Holds;
+use Koha::BackgroundJobs;
+use Koha::Holds;
 
 my $schema  = Koha::Database->new->schema;
 my $builder = t::lib::TestBuilder->new;
@@ -632,6 +636,227 @@ subtest 'Holds on ILL items charge no hold fee unless the ILL backend accepts it
 
     is( $hold_fee->(1), 0, 'an item of an ILL request: no hold fee' );
     is( $hold_fee->(0), 1, 'an item of the ILL item type without a request: the hold fee is charged' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Reordering holds through the API refreshes the real-time holds queue' => sub {
+    plan tests => 6;
+
+    $schema->storage->txn_begin;
+
+    t::lib::Mocks::mock_preference( 'RESTBasicAuth',      1 );
+    t::lib::Mocks::mock_preference( 'HoldsLog',           0 );
+    t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 0 );
+
+    my $t        = Test::Mojo->new('Koha::REST::V1');
+    my $password = 'AbcdEFG123';
+
+    my $librarian = $builder->build_object( { class => 'Koha::Patrons', value => { flags => 0 } } );
+    $librarian->set_password( { password => $password, skip_validation => 1 } );
+    $builder->build(
+        {
+            source => 'UserPermission',
+            value  => {
+                borrowernumber => $librarian->borrowernumber,
+                module_bit     => 6,
+                code           => 'modify_holds_priority',
+            },
+        }
+    );
+    my $unprivileged = $builder->build_object( { class => 'Koha::Patrons', value => { flags => 0 } } );
+    $unprivileged->set_password( { password => $password, skip_validation => 1 } );
+
+    my $auth    = $librarian->userid . ":$password@";
+    my $no_auth = $unprivileged->userid . ":$password@";
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    my $biblio  = $builder->build_sample_biblio;
+    my @holds   = map {
+        my $patron =
+            $builder->build_object( { class => 'Koha::Patrons', value => { branchcode => $library->branchcode } } );
+        Koha::Holds->find(
+            AddReserve(
+                {
+                    branchcode     => $library->branchcode,
+                    borrowernumber => $patron->borrowernumber,
+                    biblionumber   => $biblio->biblionumber,
+                    priority       => $_,
+                }
+            )
+        );
+    } 1 .. 3;
+
+    my $priorities = sub {
+        [ map { $_->discard_changes->priority } @holds ]
+    };
+
+    my @enqueued;
+    my $job_mock = Test::MockModule->new('Koha::BackgroundJob::BatchUpdateBiblioHoldsQueue');
+    $job_mock->mock( enqueue => sub { my ( $self, $args ) = @_; push @enqueued, $args->{biblio_ids}; return 1; } );
+
+    subtest 'Changing the priority' => sub {
+        plan tests => 10;
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 1 );
+        @enqueued = ();
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[2]->id . '/priority' => json => 1 )->status_is(200)->json_is(1);
+        is_deeply( $priorities->(), [ 2, 3, 1 ],                   'the moved hold is first, the others move down' );
+        is_deeply( \@enqueued,      [ [ $biblio->biblionumber ] ], 'one holds queue update for the record' );
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 0 );
+        @enqueued = ();
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[0]->id . '/priority' => json => 1 )->status_is(200)->json_is(1);
+        is_deeply( $priorities->(), [ 1, 3, 2 ], 'priority still changes without the real-time holds queue' );
+        is_deeply( \@enqueued,      [],          'no holds queue update without the real-time holds queue' );
+    };
+
+    subtest 'Toggling the lowest priority' => sub {
+        plan tests => 12;
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 1 );
+        @enqueued = ();
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[0]->id . '/lowest_priority' )->status_is(200);
+        is( $holds[0]->discard_changes->lowestPriority, 1, 'the hold is pinned to the lowest priority' );
+        is_deeply( \@enqueued, [ [ $biblio->biblionumber ] ], 'one holds queue update when pinning' );
+
+        @enqueued = ();
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[0]->id . '/lowest_priority' )->status_is(200);
+        is( $holds[0]->discard_changes->lowestPriority, 0, 'the hold is unpinned' );
+        is_deeply( \@enqueued, [ [ $biblio->biblionumber ] ], 'one holds queue update when unpinning' );
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 0 );
+        @enqueued = ();
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[0]->id . '/lowest_priority' )->status_is(200);
+        is( $holds[0]->discard_changes->lowestPriority, 1, 'pinning still works without the real-time holds queue' );
+        is_deeply( \@enqueued, [], 'no holds queue update without the real-time holds queue' );
+    };
+
+    subtest 'Failed requests queue nothing' => sub {
+        plan tests => 9;
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 1 );
+        my $before = $priorities->();
+        @enqueued = ();
+
+        $t->put_ok( "//$auth/api/v1/holds/0/priority" => json => 1 )->status_is(404);
+        $t->put_ok("//$auth/api/v1/holds/0/lowest_priority")->status_is(404);
+        $t->put_ok( "//$no_auth/api/v1/holds/" . $holds[2]->id . '/priority' => json => 1 )->status_is(403);
+        $t->put_ok( "//$no_auth/api/v1/holds/" . $holds[2]->id . '/lowest_priority' )->status_is(403);
+
+        is_deeply( \@enqueued, [], 'no holds queue update for unknown holds or missing permissions' );
+    };
+
+    subtest 'Holds on other records are not queued' => sub {
+        plan tests => 3;
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 1 );
+        my $other_biblio = $builder->build_sample_biblio;
+        my $other_hold   = Koha::Holds->find(
+            AddReserve(
+                {
+                    branchcode     => $library->branchcode,
+                    borrowernumber => $librarian->borrowernumber,
+                    biblionumber   => $other_biblio->biblionumber,
+                    priority       => 1,
+                }
+            )
+        );
+        @enqueued = ();
+        $t->put_ok( "//$auth/api/v1/holds/" . $other_hold->id . '/priority' => json => 1 )->status_is(200);
+        is_deeply( \@enqueued, [ [ $other_biblio->biblionumber ] ], 'only the record of the changed hold is queued' );
+    };
+
+    $job_mock->unmock_all;
+
+    subtest 'A real holds queue job is stored for the record' => sub {
+        plan tests => 6;
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 1 );
+        my $jobs = sub {
+            [
+                map  { $_->json->decode( $_->data )->{biblio_ids} }
+                grep { $_->json->decode( $_->data )->{biblio_ids}->[0] == $biblio->biblionumber }
+                    Koha::BackgroundJobs->search( { type => 'update_holds_queue_for_biblios' } )->as_list
+            ]
+        };
+        my $count = scalar @{ $jobs->() };
+
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[1]->id . '/priority' => json => 1 )->status_is(200);
+        is( scalar @{ $jobs->() }, $count + 1, 'changing the priority stores one job' );
+
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[1]->id . '/lowest_priority' )->status_is(200);
+        is_deeply(
+            [ @{ $jobs->() }[ -2, -1 ] ], [ [ $biblio->biblionumber ], [ $biblio->biblionumber ] ],
+            'pinning stores one more job, both for the record'
+        );
+    };
+
+    subtest 'Check-in follows the new order once the holds queue is rebuilt' => sub {
+        plan tests => 13;
+
+        # Check-in prefers the hold the holds queue targeted for the item, so a stale queue
+        # makes it offer the item to the previous first hold
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 1 );
+        t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+        Koha::CirculationRules->set_rules(
+            {
+                branchcode => undef,
+                itemtype   => undef,
+                rules      => { holdallowed => 'from_any_library', hold_fulfillment_policy => 'any' },
+            }
+        );
+        my $item =
+            $builder->build_sample_item( { biblionumber => $biblio->biblionumber, library => $library->branchcode } );
+        $holds[$_]->discard_changes->set( { priority => $_ + 1, lowestPriority => 0 } )->store for 0 .. 2;
+
+        my $process = sub {
+            my ($job_id) = @_;
+            my $job = Koha::BackgroundJobs->find($job_id);
+            $job->process( $job->decoded_data );
+        };
+        my $process_last_job = sub {
+            $process->(
+                Koha::BackgroundJobs->search(
+                    { type     => 'update_holds_queue_for_biblios' },
+                    { order_by => { -desc => 'id' } }
+                )->next->id
+            );
+        };
+        my $queue_target = sub {
+            C4::Context->dbh->selectrow_array(
+                'SELECT reserve_id FROM hold_fill_targets WHERE itemnumber = ?',
+                undef, $item->itemnumber
+            );
+        };
+        my $checkin_hold = sub { ( C4::Reserves::CheckReserves($item) )[1]->{reserve_id} };
+
+        $process->(
+            Koha::BackgroundJob::BatchUpdateBiblioHoldsQueue->new->enqueue(
+                { biblio_ids => [ $biblio->biblionumber ] }
+            )
+        );
+        is( $queue_target->(), $holds[0]->id, 'the holds queue targets the first hold' );
+        is( $checkin_hold->(), $holds[0]->id, 'check-in offers the item to the first hold' );
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 0 );
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[2]->id . '/priority' => json => 1 )->status_is(200);
+        is(
+            $checkin_hold->(), $holds[0]->id,
+            'without a queue rebuild check-in still offers the item to the old first hold'
+        );
+
+        t::lib::Mocks::mock_preference( 'RealTimeHoldsQueue', 1 );
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[1]->id . '/priority' => json => 1 )->status_is(200);
+        $process_last_job->();
+        is( $queue_target->(), $holds[1]->id, 'after moving a hold to the top the queue targets it' );
+        is( $checkin_hold->(), $holds[1]->id, 'and check-in offers the item to it' );
+
+        $t->put_ok( "//$auth/api/v1/holds/" . $holds[1]->id . '/lowest_priority' )->status_is(200);
+        $process_last_job->();
+        is( $queue_target->(), $holds[2]->id, 'after pinning that hold to the bottom the queue targets the next hold' );
+        is( $checkin_hold->(), $holds[2]->id, 'and check-in offers the item to the next hold' );
+    };
 
     $schema->storage->txn_rollback;
 };
