@@ -463,6 +463,7 @@ sub SendAlerts {
             $sthorders = $dbh->prepare($strsth);
             $sthorders->execute(@$externalid);
             $dataorders = $sthorders->fetchall_arrayref( {} );
+            %loops = ( aqorders => [ map { $_->{ordernumber} } @$dataorders ] );
         }
 
         if ( $type eq 'claimissues' ) {
