@@ -55,20 +55,17 @@ my $subs        = GetSubscription($subscriptionid);
 my ( $tmp, @serials ) = GetSerials($subscriptionid);
 my ( $template, $loggedinuser, $cookie );
 
-my $library;
+# The slip shows the library holding the first item, or the subscription's library
+my $biblionumber = $subs->{'bibnum'};
+my $biblio       = $biblionumber ? Koha::Biblios->find($biblionumber) : undef;
+my $items        = $biblio       ? $biblio->items->search_ordered     : undef;
+my $branch =
+      $items && $items->count
+    ? $items->next->holding_branch->branchcode
+    : $subs->{branchcode};
+my $library = $branch ? Koha::Libraries->find($branch) : undef;
+
 if ( $op eq 'cud-save_and_preview' ) {
-
-    # get biblio information....
-    my $biblionumber = $subs->{'bibnum'};
-
-    my $biblio = Koha::Biblios->find($biblionumber);
-    my $items  = $biblio->items->search_ordered;
-    my $branch =
-          $items->count
-        ? $items->next->holding_branch->branchcode
-        : $subs->{branchcode};
-    $library = Koha::Libraries->find($branch);
-
     if ( C4::Context->preference('RoutingListAddReserves') ) {
 
         my $notes;
