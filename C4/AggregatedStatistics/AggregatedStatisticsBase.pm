@@ -41,6 +41,7 @@ sub new {
         'enddate'     => scalar $input->param('enddate'),
         'op'          => scalar $input->param('op')
     };
+    $self->{'op'} =~ s/^cud-// if defined $self->{'op'};
 
     #    my $self  = {};
 
