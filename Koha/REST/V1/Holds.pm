@@ -27,6 +27,7 @@ use Koha::Items;
 use Koha::Patrons;
 use Koha::Holds;
 use Koha::Old::Holds;
+use Koha::BackgroundJob::BatchUpdateBiblioHoldsQueue;
 use Koha::DateUtils qw( dt_from_string );
 
 use List::MoreUtils qw( any );
@@ -528,6 +529,9 @@ sub update_priority {
             }
         );
 
+        Koha::BackgroundJob::BatchUpdateBiblioHoldsQueue->new->enqueue( { biblio_ids => [ $hold->biblionumber ] } )
+            if C4::Context->preference('RealTimeHoldsQueue');
+
         return $c->render( status => 200, openapi => $priority );
     } catch {
         $c->unhandled_exception($_);
@@ -667,6 +671,10 @@ sub lowest_priority {
     return try {
         C4::Reserves::ToggleLowestPriority( $hold_id, $hold->lowestPriority );
         $hold->discard_changes;    # refresh
+
+        Koha::BackgroundJob::BatchUpdateBiblioHoldsQueue->new->enqueue( { biblio_ids => [ $hold->biblionumber ] } )
+            if C4::Context->preference('RealTimeHoldsQueue');
+
         return $c->render( status => 200, openapi => $hold_id );
     } catch {
         $c->unhandled_exception($_);
