@@ -106,4 +106,34 @@ describe("LMSCloud booking additional fields on record pages", () => {
         );
         cy.get("@types.all").should("have.length", 0);
     });
+
+    it("shows the field values in the record's bookings table", function () {
+        cy.visit(
+            `/cgi-bin/koha/bookings/list.pl?biblionumber=${this.biblio.biblio.biblio_id}`
+        );
+
+        cy.get("#bookings_table thead").should("contain", "Additional fields");
+        cy.get("#bookings_table tbody").should(
+            "contain",
+            `${this.field_name}: seminar`
+        );
+    });
+
+    it("shows the holding library and the field values in bookings to collect", function () {
+        const item = this.biblio.items[0];
+        cy.task("query", {
+            sql: "SELECT branchname FROM branches WHERE branchcode = (SELECT holdingbranch FROM items WHERE itemnumber = ?)",
+            values: [item.item_id],
+        }).then(([library]) => {
+            cy.visit("/cgi-bin/koha/circ/pendingbookings.pl?library=");
+
+            cy.get("#bookingst thead")
+                .should("contain", "Holding library")
+                .and("contain", "Additional fields");
+            cy.get("#bookingst tbody")
+                .contains("tr", item.external_id)
+                .should("contain", library.branchname)
+                .and("contain", `${this.field_name}: seminar`);
+        });
+    });
 });
