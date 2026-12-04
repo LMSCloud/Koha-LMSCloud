@@ -13,7 +13,7 @@ const DEFAULT_LOOKAHEAD_DAYS = 90;
 /** @typedef {{start: Date, end: Date}} Viewport */
 /** @typedef {{status: Object, data: Object, draft: Object, availability: Object, validation: Object}} WorkflowSections */
 /** @typedef {{biblionumber?: Id, biblio_id?: Id, bookingId?: Id|null, booking_id?: Id|null, itemId?: Id|null, item_id?: Id|null, patronId?: Id|null, patron_id?: Id|null, patron?: PatronOption|null, pickupLibraryId?: string|null, pickup_library_id?: string|null, itemtypeId?: Id|null, item_type_id?: Id|null, itemtype_id?: Id|null, selectedDateRange?: string[]}} BookingRecord */
-/** @typedef {{booking?: BookingRecord, biblionumber?: Id, bookingId?: Id|null, itemId?: Id|null, patronId?: Id|null, patron?: PatronOption|null, pickupLibraryId?: string|null, itemtypeId?: Id|null, selectedDateRange?: string[], dateRangeConstraint?: string|null, customDateRangeFormula?: ((rules: import('@koha-vue/lib/booking/types/bookings').CirculationRule) => number|null)|null, showPatronSelect?: boolean, showItemDetailsSelects?: boolean, showPickupLocationSelect?: boolean, opacDefaultBookingLibraryEnabled?: boolean|string|null, opacDefaultBookingLibrary?: string|null}} BookingSessionInput */
+/** @typedef {{booking?: BookingRecord, biblionumber?: Id, bookingId?: Id|null, itemId?: Id|null, patronId?: Id|null, patron?: PatronOption|null, pickupLibraryId?: string|null, itemtypeId?: Id|null, selectedDateRange?: string[], dateRangeConstraint?: string|null, customDateRangeFormula?: ((rules: import('@koha-vue/lib/booking/types/bookings').CirculationRule) => number|null)|null, showPatronSelect?: boolean, showItemDetailsSelects?: boolean, showPickupLocationSelect?: boolean, opacDefaultBookingLibraryEnabled?: boolean|string|null, opacDefaultBookingLibrary?: string|null, itemTypeHierarchy?: Record<string, {description?: string, parent_type?: string|null}>|null}} BookingSessionInput */
 /**
  * @typedef {Object} BookingWorkflow
  * @property {(input: BookingSessionInput) => Promise<boolean>} openForCreate
@@ -403,6 +403,7 @@ export function useBookingWorkflow({
             enabled: input.opacDefaultBookingLibraryEnabled ?? null,
             libraryId: input.opacDefaultBookingLibrary ?? null,
         };
+        data.configureItemTypeHierarchy(input.itemTypeHierarchy ?? null);
 
         draft.bookingId.value = input.bookingId ?? null;
         draft.bookingItemId.value = input.itemId ?? null;

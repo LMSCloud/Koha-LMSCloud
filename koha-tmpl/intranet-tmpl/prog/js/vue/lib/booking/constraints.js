@@ -23,6 +23,21 @@ function effectiveItemTypeId(item) {
 }
 
 /**
+ * Whether an item counts as the given item type: its own type, or one of
+ * the child types when the given type is a parent type (LMSCloud).
+ *
+ * @param {import('./types/bookings.d.ts').BookableItem} item
+ * @param {string|number|null} itemTypeId
+ * @param {Record<string, string[]>} [parentMap] Child item type ids by parent item type id.
+ * @returns {boolean}
+ */
+export function itemMatchesItemType(item, itemTypeId, parentMap = {}) {
+    const ownTypeId = effectiveItemTypeId(item);
+    if (idsEqual(ownTypeId, itemTypeId)) return true;
+    return itemTypeId != null && includesId(parentMap[itemTypeId], ownTypeId);
+}
+
+/**
  * Helper to standardize constraint function return shape
  * @template T
  * @param {T[]} filtered - The filtered array
@@ -68,13 +83,15 @@ export function applyConstraints(items, predicates) {
  * @param {Array<import('./types/bookings.d.ts').BookableItem>} bookableItems
  * @param {string|number|null} bookingItemtypeId
  * @param {string|number|null} bookingItemId
+ * @param {Record<string, string[]>} [parentMap] Child item type ids by parent item type id.
  * @returns {import('./types/bookings.d.ts').ConstraintResult<import('./types/bookings.d.ts').PickupLocation>}
  */
 export function constrainPickupLocations(
     pickupLocations,
     bookableItems,
     bookingItemtypeId,
-    bookingItemId
+    bookingItemId,
+    parentMap = {}
 ) {
     const predicates = [];
 
@@ -92,9 +109,10 @@ export function constrainPickupLocations(
                 loc.pickup_items &&
                 bookableItems.some(
                     item =>
-                        idsEqual(
-                            effectiveItemTypeId(item),
-                            bookingItemtypeId
+                        itemMatchesItemType(
+                            item,
+                            bookingItemtypeId,
+                            parentMap
                         ) && includesId(loc.pickup_items, item.item_id)
                 )
         );
@@ -111,13 +129,15 @@ export function constrainPickupLocations(
  * @param {Array<import('./types/bookings.d.ts').PickupLocation>} pickupLocations
  * @param {string|null} pickupLibraryId
  * @param {string|number|null} bookingItemtypeId
+ * @param {Record<string, string[]>} [parentMap] Child item type ids by parent item type id.
  * @returns {import('./types/bookings.d.ts').ConstraintResult<import('./types/bookings.d.ts').BookableItem>}
  */
 export function constrainBookableItems(
     bookableItems,
     pickupLocations,
     pickupLibraryId,
-    bookingItemtypeId
+    bookingItemtypeId,
+    parentMap = {}
 ) {
     const predicates = [];
 
@@ -133,10 +153,11 @@ export function constrainBookableItems(
         );
     }
 
-    // When an itemtype is selected, item must match that type
+    // When an itemtype is selected, item must match that type (or be of
+    // one of its child types)
     if (bookingItemtypeId) {
         predicates.push(item =>
-            idsEqual(effectiveItemTypeId(item), bookingItemtypeId)
+            itemMatchesItemType(item, bookingItemtypeId, parentMap)
         );
     }
 
@@ -151,6 +172,7 @@ export function constrainBookableItems(
  * @param {Array<import('./types/bookings.d.ts').PickupLocation>} pickupLocations
  * @param {string|null} pickupLibraryId
  * @param {string|number|null} bookingItemId
+ * @param {Record<string, string[]>} [parentMap] Child item type ids by parent item type id.
  * @returns {import('./types/bookings.d.ts').ConstraintResult<import('./types/bookings.d.ts').ItemType>}
  */
 export function constrainItemTypes(
@@ -158,17 +180,19 @@ export function constrainItemTypes(
     bookableItems,
     pickupLocations,
     pickupLibraryId,
-    bookingItemId
+    bookingItemId,
+    parentMap = {}
 ) {
     const predicates = [];
 
-    // When a specific item is selected, only show its itemtype
+    // When a specific item is selected, only show its itemtype (and its
+    // parent type)
     if (bookingItemId) {
         predicates.push(type =>
             bookableItems.some(
                 item =>
                     idsEqual(item.item_id, bookingItemId) &&
-                    idsEqual(effectiveItemTypeId(item), type.item_type_id)
+                    itemMatchesItemType(item, type.item_type_id, parentMap)
             )
         );
     }
@@ -177,7 +201,7 @@ export function constrainItemTypes(
         predicates.push(type =>
             bookableItems.some(
                 item =>
-                    idsEqual(effectiveItemTypeId(item), type.item_type_id) &&
+                    itemMatchesItemType(item, type.item_type_id, parentMap) &&
                     pickupLocations.some(
                         loc =>
                             idsEqual(loc.library_id, pickupLibraryId) &&

@@ -108,6 +108,11 @@ type DateRangeConstraintType =
     | "custom"
     | null;
 type SubmitType = "api" | "form-submission";
+// All item types by id with their parent type, from the island template
+type ItemTypeHierarchy = Record<
+    string,
+    { description?: string; parent_type?: string | null }
+>;
 
 const props = withDefaults(
     defineProps<{
@@ -136,6 +141,7 @@ const props = withDefaults(
             | null;
         opacDefaultBookingLibraryEnabled?: boolean | string | null;
         opacDefaultBookingLibrary?: string | null;
+        itemTypeHierarchy?: ItemTypeHierarchy | null;
     }>(),
     {
         active: false,
@@ -160,6 +166,7 @@ const props = withDefaults(
         customDateRangeFormula: null,
         opacDefaultBookingLibraryEnabled: null,
         opacDefaultBookingLibrary: null,
+        itemTypeHierarchy: null,
     }
 );
 
@@ -313,6 +320,7 @@ function openSession(): void {
         opacDefaultBookingLibraryEnabled:
             props.opacDefaultBookingLibraryEnabled,
         opacDefaultBookingLibrary: props.opacDefaultBookingLibrary,
+        itemTypeHierarchy: props.itemTypeHierarchy,
     };
 
     if (props.bookingId) {

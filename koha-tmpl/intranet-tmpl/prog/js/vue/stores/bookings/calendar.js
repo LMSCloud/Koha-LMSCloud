@@ -117,20 +117,23 @@ export function useBookingCalendarState({ data, draft }) {
             data.pickupLocations.value,
             data.bookableItems.value,
             draft.bookingItemtypeId.value,
-            draft.bookingItemId.value
+            draft.bookingItemId.value,
+            data.itemTypeParentMap.value
         );
         const items = constrainBookableItems(
             data.bookableItems.value,
             data.pickupLocations.value,
             draft.pickupLibraryId.value,
-            draft.bookingItemtypeId.value
+            draft.bookingItemtypeId.value,
+            data.itemTypeParentMap.value
         );
         const types = constrainItemTypes(
             data.itemTypes.value,
             data.bookableItems.value,
             data.pickupLocations.value,
             draft.pickupLibraryId.value,
-            draft.bookingItemId.value
+            draft.bookingItemId.value,
+            data.itemTypeParentMap.value
         );
         return {
             pickupLocations: pickup,
@@ -252,6 +255,7 @@ export function useBookingCalendarState({ data, draft }) {
         maxBookingPeriod,
         bookingItemId: draft.bookingItemId,
         bookingItemtypeId: draft.bookingItemtypeId,
+        itemTypeParentMap: data.itemTypeParentMap,
         circulationRules: data.circulationRules,
     });
 

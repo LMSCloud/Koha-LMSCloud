@@ -22,6 +22,7 @@ use Modern::Perl;
 use Koha::Exceptions::Booking;
 use Koha::DateUtils qw( dt_from_string );
 use Koha::Items;
+use Koha::ItemTypes;
 use Koha::Patrons;
 use Koha::Libraries;
 
@@ -49,6 +50,7 @@ Koha::Booking - Koha Booking object class
 
 Sets a transient itemtype filter for item selection. This is used when
 creating "any item" bookings to filter items by type before optimal selection.
+A parent item type also matches the items of its child types.
 This value is not persisted to the database.
 
 =cut
@@ -322,9 +324,11 @@ sub _assign_item_for_booking {
         ]
     };
 
-    # Filter by itemtype if specified (for "any item" bookings)
-    if ( $self->{_itemtype_filter} ) {
-        $item_search_conditions->{itype} = $self->{_itemtype_filter};
+    # Filter by itemtype if specified (for "any item" bookings). A parent
+    # item type stands for itself and its child types.
+    if ( my $itemtype = $self->{_itemtype_filter} ) {
+        $item_search_conditions->{itype} =
+            [ $itemtype, Koha::ItemTypes->search( { parent_type => $itemtype } )->get_column('itemtype') ];
     }
 
     my $bookable_items = $biblio->bookable_items->search($item_search_conditions);

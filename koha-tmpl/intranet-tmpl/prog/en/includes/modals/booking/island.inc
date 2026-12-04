@@ -3,8 +3,16 @@
 [% USE Asset %]
 [% USE To %]
 [% USE AdditionalFields %]
+[% USE ItemTypes %]
 
 [% SET booking_additional_fields = AdditionalFields.with_authorised_values({ tablename => 'bookings' }) %]
+[%# LMSCloud: all item types with their parent type, so the modal can offer a parent item type for its child types %]
+[%~
+    SET booking_item_types = {};
+    FOREACH itemtype IN ItemTypes.Get();
+        booking_item_types.${itemtype.itemtype} = { description => itemtype.translated_description, parent_type => itemtype.parent_type };
+    END
+~%]
 [%# LMSCloud: a quieter calendar look, see the stylesheet %]
 [% Asset.css("css/lmscloud-booking-calendar.css") | $raw %]
 [% PROCESS 'i18n.inc' %]
@@ -31,6 +39,7 @@
     if (island) {
         island.extendedAttributeTypes = [% To.json(booking_additional_fields.fields) | $raw %];
         island.authorizedValues = [% To.json(booking_additional_fields.authorised_values_by_category) | $raw %];
+        island.itemTypeHierarchy = [% To.json(booking_item_types) | $raw %];
         island.showAdditionalFields = true;
     }
 </script>

@@ -16,6 +16,7 @@
 import { computed } from "vue";
 import { isoArrayToDates, toDay } from "../dates.js";
 import { serverMapToUnavailableByDate } from "../availability/server-map.js";
+import { itemMatchesItemType } from "../constraints.js";
 import {
     CONSTRAINT_MODE_END_DATE_ONLY,
     calculateMaxEndDate,
@@ -48,6 +49,7 @@ const CLASS_BOOKING_MY_TRAIL_BUFFER = "booking-day--my-trail-buffer";
  * @param {import("vue").Ref<number|null>} [inputs.maxBookingPeriod]
  * @param {import("vue").Ref<string|number|null>} [inputs.bookingItemId]
  * @param {import("vue").Ref<string|number|null>} [inputs.bookingItemtypeId]
+ * @param {import("vue").Ref<Record<string, string[]>>} [inputs.itemTypeParentMap] Child item type ids by parent item type id.
  * @param {import("vue").Ref<Array>} [inputs.circulationRules]
  * @returns {{
  *   disabledFn: import("vue").ComputedRef<(date: Date) => boolean>,
@@ -68,6 +70,7 @@ export function useBookingCalendarMaps({
     maxBookingPeriod,
     bookingItemId,
     bookingItemtypeId,
+    itemTypeParentMap,
     circulationRules,
 }) {
     const relevantItemIds = computed(() => {
@@ -78,11 +81,11 @@ export function useBookingCalendarMaps({
         }
         const selectedItemtype = bookingItemtypeId?.value;
         if (selectedItemtype != null && selectedItemtype !== "") {
+            const parentMap = itemTypeParentMap?.value || {};
             return items
-                .filter(i => {
-                    const t = i.effective_item_type_id || i.item_type_id;
-                    return String(t) === String(selectedItemtype);
-                })
+                .filter(i =>
+                    itemMatchesItemType(i, selectedItemtype, parentMap)
+                )
                 .map(i => String(i.item_id));
         }
         return items.map(i => String(i.item_id));

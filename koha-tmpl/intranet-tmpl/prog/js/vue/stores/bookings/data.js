@@ -89,6 +89,7 @@ function makeWithErrorHandling(loading) {
  * @property {import('vue').Ref<boolean>} bookingAvailabilityError Whether the most recent (non-superseded) availability fetch failed, leaving bookingAvailability stale.
  * @property {import('vue').Ref<PickupLocation[]>} pickupLocations
  * @property {import('vue').Ref<ItemType[]>} itemTypes
+ * @property {import('vue').Ref<Record<string, string[]>>} itemTypeParentMap Child item type ids by offered parent item type id.
  * @property {import('vue').Ref<CirculationRule[]>} circulationRules
  * @property {import('vue').Ref<RulesContext|null>} circulationRulesContext
  * @property {import('vue').Ref<string[]>} holidays Closed dates for the pickup library.
@@ -103,6 +104,7 @@ function makeWithErrorHandling(loading) {
  * @property {(biblionumber: Id, patron_id: Id, options?: Object) => Promise<PickupLocation[]>} fetchPickupLocations
  * @property {(params: Object, options?: Object) => Promise<CirculationRule[]>} fetchCirculationRules
  * @property {(libraryId: string|null, from: Date|string, to: Date|string, options?: Object) => Promise<string[]>} ensureHolidays
+ * @property {(hierarchy: Record<string, {description?: string, parent_type?: string|null}>|null) => void} configureItemTypeHierarchy
  * @property {() => void} deriveItemTypesFromBookableItems
  * @property {(bookingData: Object) => Promise<Object>} saveOrUpdateBooking
  *
@@ -168,6 +170,10 @@ export function useDataSection({ status }) {
     const pickupLocations = ref([]);
     /** @type {import('vue').Ref<ItemType[]>} */
     const itemTypes = ref([]);
+    /** @type {import('vue').Ref<Record<string, string[]>>} */
+    const itemTypeParentMap = ref({});
+    /** @type {Record<string, {description?: string, parent_type?: string|null}>} All item types by id, from the template */
+    let itemTypeHierarchy = {};
     /** @type {import('vue').Ref<CirculationRule[]>} */
     const circulationRules = ref([]);
     /** @type {import('vue').Ref<RulesContext|null>} Last rules-fetch context. */
@@ -563,11 +569,27 @@ export function useDataSection({ status }) {
         bookableItems.value = [];
         pickupLocations.value = [];
         itemTypes.value = [];
+        itemTypeParentMap.value = {};
         resetContextData();
     }
 
     /**
+     * Keep the item types the template passed, for their parent types.
+     *
+     * @param {Record<string, {description?: string, parent_type?: string|null}>|null} hierarchy
+     * @returns {void}
+     */
+    function configureItemTypeHierarchy(hierarchy) {
+        itemTypeHierarchy =
+            hierarchy && typeof hierarchy === "object" ? hierarchy : {};
+    }
+
+    /**
      * Derive unique item-type selector options from fetched items.
+     *
+     * LMSCloud: a parent item type is offered as well when it groups at
+     * least two of the record's types (its own and its child types). It
+     * then stands for the items of all of them, see itemMatchesItemType.
      *
      * @returns {void}
      */
@@ -580,6 +602,24 @@ export function useDataSection({ status }) {
                 typesMap[typeId] = label;
             }
         });
+
+        const childrenByParent = {};
+        Object.keys(typesMap).forEach(typeId => {
+            const parentId = itemTypeHierarchy[typeId]?.parent_type;
+            if (parentId) {
+                (childrenByParent[parentId] ||= []).push(typeId);
+            }
+        });
+        const parentMap = {};
+        Object.entries(childrenByParent).forEach(([parentId, children]) => {
+            const grouped = children.length + (typesMap[parentId] ? 1 : 0);
+            if (grouped < 2) return;
+            parentMap[parentId] = children;
+            typesMap[parentId] ??=
+                itemTypeHierarchy[parentId]?.description || parentId;
+        });
+        itemTypeParentMap.value = parentMap;
+
         itemTypes.value = Object.entries(typesMap).map(
             ([item_type_id, description]) => ({ item_type_id, description })
         );
@@ -641,6 +681,7 @@ export function useDataSection({ status }) {
         bookingAvailabilityError,
         pickupLocations,
         itemTypes,
+        itemTypeParentMap,
         circulationRules,
         circulationRulesContext,
         holidays,
@@ -656,6 +697,7 @@ export function useDataSection({ status }) {
         fetchPickupLocations,
         fetchCirculationRules,
         ensureHolidays,
+        configureItemTypeHierarchy,
         deriveItemTypesFromBookableItems,
         saveOrUpdateBooking,
     };
