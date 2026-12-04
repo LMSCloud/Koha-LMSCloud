@@ -19,7 +19,7 @@
 
 use Modern::Perl;
 
-use Test::More tests => 10;
+use Test::More tests => 11;
 use Test::NoWarnings;
 
 use DateTime;
@@ -53,6 +53,7 @@ my $builder = t::lib::TestBuilder->new;
 # Ensure booking notice templates exist to avoid warnings
 use Koha::Notice::Template;
 use Koha::Notice::Templates;
+use Koha::Notice::Messages;
 for my $code (qw( BOOKING_CONFIRMATION BOOKING_CANCELLATION BOOKING_MODIFICATION )) {
     Koha::Notice::Templates->search( { code => $code } )->delete;
     Koha::Notice::Template->new(
@@ -524,6 +525,71 @@ subtest 'AddReturn reports NotIssued only for items that are not checked out' =>
     ( $doreturn, $messages ) = AddReturn( $item->barcode, $library->branchcode );
     ok( !$doreturn, 'An item that is not checked out is not returned' );
     is( $messages->{NotIssued}, $item->barcode, 'The return of an item that is not checked out reports NotIssued' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'A checkout keeps its booking end unless the due date differs by a minute or more' => sub {
+    plan tests => 6;
+
+    $schema->storage->txn_begin;
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries' } );
+    t::lib::Mocks::mock_userenv( { branchcode => $library->branchcode } );
+    my $patron = $builder->build_object(
+        {
+            class => 'Koha::Patrons',
+            value => { branchcode => $library->branchcode, email => 'patron@example.org', lang => 'default' }
+        }
+    );
+    my $modifications = sub {
+        Koha::Notice::Messages->search( { borrowernumber => $patron->id, letter_code => 'BOOKING_MODIFICATION' } )
+            ->count;
+    };
+    my $book = sub {
+        my $item    = $builder->build_sample_item( { bookable => 1, library => $library->branchcode } );
+        my $booking = Koha::Booking->new(
+            {
+                patron_id         => $patron->id,
+                item_id           => $item->id,
+                biblio_id         => $item->biblionumber,
+                pickup_library_id => $library->branchcode,
+                start_date        => dt_from_string->truncate( to => 'day' ),
+                end_date          => dt_from_string->add( days => 7 )->set( hour => 23, minute => 59, second => 59 ),
+            }
+        )->store;
+        return ( $item, $booking->discard_changes );
+    };
+
+    # Checking out from the booking passes its end, which AddIssue keeps to the minute
+    my ( $item, $booking ) = $book->();
+    my $end    = $booking->end_date;
+    my $before = $modifications->();
+    AddIssue( $patron, $item->barcode, dt_from_string( $booking->end_date ) );
+    $booking->discard_changes;
+    is( $booking->status,   'issued', 'Checking out from the booking issues it' );
+    is( $booking->end_date, $end,     'A due date in the last minute of the booking keeps its end' );
+    is( $modifications->(), $before,  'No modification notice is queued' );
+
+    AddRenewal(
+        {
+            borrowernumber => $patron->id,
+            itemnumber     => $item->id,
+            branch         => $library->branchcode,
+            datedue        => dt_from_string( $booking->end_date ),
+        }
+    );
+    $booking->discard_changes;
+    is( $booking->end_date, $end, 'A renewal to the same minute keeps the booking end' );
+
+    # A due date from the circulation rules moves the end and tells the patron
+    ( $item, $booking ) = $book->();
+    $before = $modifications->();
+    my $due = dt_from_string->add( days => 14 )->set( hour => 23, minute => 59, second => 0 );
+    AddIssue( $patron, $item->barcode, $due );
+    $booking->discard_changes;
+    is( dt_from_string( $booking->end_date )->ymd, $due->ymd,   'A different due date moves the booking end' );
+    is( $modifications->(),                        $before + 1, 'The patron is notified of the new booking end' );
 
     $schema->storage->txn_rollback;
 };
