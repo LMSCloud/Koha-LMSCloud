@@ -602,7 +602,8 @@ export function useBookingWorkflow({
             "pickupLocations",
             "circulationRules",
             "bookingAvailability",
-            "holidays"
+            "holidays",
+            "calculatedDue"
         );
         data.resetSessionData();
         draft.resetDraft();

@@ -19,10 +19,10 @@ import { serverMapToUnavailableByDate } from "../availability/server-map.js";
 import { itemMatchesItemType } from "../constraints.js";
 import {
     CONSTRAINT_MODE_END_DATE_ONLY,
-    calculateMaxEndDate,
     createDisableFunction,
     extractBookingConfiguration,
     findFirstBlockingDate,
+    latestEndDate,
     myBufferDates,
     toEffectiveRules,
     trailWindowConflicts,
@@ -191,7 +191,7 @@ export function useBookingCalendarMaps({
             const start = toDay(anchor);
             // The forced end must stay clickable — only the dates strictly
             // between anchor and target are soft-disabled.
-            const targetEnd = calculateMaxEndDate(start, maxPeriod);
+            const targetEnd = latestEndDate(start, rules, maxPeriod);
             for (
                 let d = start.clone().add(1, "day");
                 d.isBefore(targetEnd, "day");
@@ -349,7 +349,7 @@ export function useBookingCalendarMaps({
         // progressively through hover (disabledFn / rangePreviewFn).
         if (isEndDateOnly && anchor && maxPeriod && maxPeriod > 0) {
             const start = toDay(anchor);
-            let end = calculateMaxEndDate(anchor, maxPeriod);
+            let end = latestEndDate(anchor, rules, maxPeriod);
 
             // Clamp to actual availability: when all items become unavailable
             // before the theoretical end, stop highlighting at the last day a
@@ -410,7 +410,7 @@ export function useBookingCalendarMaps({
             const start = toDay(anchor);
             // The forced end is the one clickable date, so it must not
             // carry the intermediate-blocked affordance.
-            const targetEnd = calculateMaxEndDate(start, maxPeriod);
+            const targetEnd = latestEndDate(start, rules, maxPeriod);
             for (
                 let d = start.clone().add(1, "day");
                 d.isBefore(targetEnd, "day");
@@ -525,10 +525,8 @@ export function useBookingCalendarMaps({
         }
 
         const maxPeriod = maxBookingPeriod?.value;
-        if (
-            maxPeriod > 0 &&
-            h.isAfter(calculateMaxEndDate(a, maxPeriod), "day")
-        ) {
+        const latestEnd = latestEndDate(a, effectiveRules.value, maxPeriod);
+        if (maxPeriod > 0 && latestEnd && h.isAfter(latestEnd, "day")) {
             return {
                 status: "invalid",
                 message: $__(

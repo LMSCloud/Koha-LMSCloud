@@ -95,6 +95,7 @@ function makeWithErrorHandling(loading) {
  * @property {import('vue').Ref<string[]>} holidays Closed dates for the pickup library.
  * @property {(...resources: string[]) => void} invalidateRequests
  * @property {() => void} invalidateCalculatedDue
+ * @property {(startDate: string, options?: {signal?: AbortSignal}) => Promise<void>} fetchCalculatedDue
  * @property {() => void} resetContextData
  * @property {() => void} resetSessionData
  * @property {(biblionumber: Id, assignedItemId?: Id|null, options?: Object) => Promise<BookableItem[]>} fetchBookableItems
@@ -197,10 +198,10 @@ export function useDataSection({ status }) {
             circulationRules.value.length > 0
         ) {
             const first = { ...circulationRules.value[0] };
-            if ("calculated_due_date" in first)
-                delete first.calculated_due_date;
-            if ("calculated_period_days" in first)
-                delete first.calculated_period_days;
+            if (!("calculated_due_date" in first)) return;
+            delete first.calculated_due_date;
+            delete first.calculated_period_days;
+            delete first.calculated_for_start;
             circulationRules.value = [first];
         }
     }
@@ -442,6 +443,66 @@ export function useDataSection({ status }) {
             throw error;
         }
     }, "circulationRules");
+
+    /**
+     * LMSCloud: ask the server for the due date of a booking starting on
+     * startDate in the current rules context. It counts closed days and
+     * the daysmode like the server's own booking period check, so the
+     * calendar offers exactly the periods the server accepts. The result
+     * is merged into the current rules with the start it belongs to; on
+     * failure the calendar keeps start + maximum period.
+     *
+     * @param {string} startDate Booking start (ISO 8601).
+     * @param {{signal?: AbortSignal}} [options] Request options.
+     * @returns {Promise<void>}
+     */
+    async function fetchCalculatedDue(startDate, options = {}) {
+        const context = circulationRulesContext.value;
+        const generation = beginRequest("calculatedDue");
+        if (!context || !startDate) return;
+
+        const params = {
+            rules: "bookings_lead_period,bookings_trail_period,issuelength,renewalsallowed,renewalperiod",
+            calculate_dates: "true",
+            start_date: startDate,
+        };
+        for (const key of [
+            "patron_category_id",
+            "item_type_id",
+            "library_id",
+        ]) {
+            if (context[key] != null && context[key] !== "") {
+                params[key] = context[key];
+            }
+        }
+
+        let calculated;
+        try {
+            const result = await bookingApi.fetchCirculationRules(
+                params,
+                options
+            );
+            calculated = Array.isArray(result) ? result[0] : null;
+        } catch {
+            return;
+        }
+        if (
+            !isCurrentRequest("calculatedDue", generation) ||
+            circulationRulesContext.value !== context ||
+            !calculated?.calculated_due_date ||
+            !circulationRules.value.length
+        ) {
+            return;
+        }
+        circulationRules.value = [
+            {
+                ...circulationRules.value[0],
+                calculated_due_date: calculated.calculated_due_date,
+                calculated_period_days: calculated.calculated_period_days,
+                calculated_for_start: startDate,
+            },
+        ];
+    }
 
     /**
      * Make sure closed-day data covers [from, to] for the library. Only
@@ -688,6 +749,7 @@ export function useDataSection({ status }) {
 
         invalidateRequests,
         invalidateCalculatedDue,
+        fetchCalculatedDue,
         resetContextData,
         resetSessionData,
         fetchBookableItems,

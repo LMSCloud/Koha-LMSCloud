@@ -41,6 +41,44 @@ export function calculateMaxEndDate(startDate, maxPeriod) {
 }
 
 /**
+ * The latest end of a booking starting on start.
+ *
+ * LMSCloud: the due date the server calculated for this start (closed
+ * days and daysmode included, like its own period check), else start +
+ * maxPeriod calendar days. A calculated due date only counts for the
+ * start it was calculated for (calculated_for_start).
+ *
+ * @param {Date|import('dayjs').Dayjs|string} start Booking start.
+ * @param {Object|null|undefined} rules Effective circulation rules.
+ * @param {number|null|undefined} maxPeriod Maximum booking length in days.
+ * @returns {import('dayjs').Dayjs|null} Latest end, or null without a limit.
+ */
+export function latestEndDate(start, rules, maxPeriod) {
+    const day = toDay(start);
+    const due = calculatedDueFor(day, rules);
+    if (due) return due;
+    return Number(maxPeriod) > 0
+        ? calculateMaxEndDate(day, Number(maxPeriod))
+        : null;
+}
+
+/**
+ * The server-calculated due date when it was calculated for this start.
+ *
+ * @param {import('dayjs').Dayjs} start Booking start.
+ * @param {Object|null|undefined} rules Effective circulation rules.
+ * @returns {import('dayjs').Dayjs|null} Due date, or null.
+ */
+function calculatedDueFor(start, rules) {
+    if (!rules?.calculated_due_date || !rules?.calculated_for_start) {
+        return null;
+    }
+    if (!start.isSame(toDay(rules.calculated_for_start), "day")) return null;
+    const due = toDay(rules.calculated_due_date);
+    return due.isBefore(start, "day") ? null : due;
+}
+
+/**
  * The new booking's lead window [start - leadDays, start - 1] must be
  * free of existing conflicts.
  *
@@ -105,10 +143,7 @@ export function trailWindowConflicts(
  * @returns {import('dayjs').Dayjs|null} Forced end date.
  */
 function forcedEndDate(start, config) {
-    const due = config.calculatedDueDate;
-    if (due && !due.isBefore(start, "day")) return due;
-    const maxPeriod = Number(config.maxPeriod) || 0;
-    return maxPeriod > 0 ? calculateMaxEndDate(start, maxPeriod) : null;
+    return latestEndDate(start, config.rules, config.maxPeriod);
 }
 
 /**
@@ -564,6 +599,7 @@ export function extractBookingConfiguration(circulationRules, todayArg) {
         isEndDateOnly,
         calculatedDueDate,
         calculatedPeriodDays,
+        rules: circulationRules || {},
     };
 }
 

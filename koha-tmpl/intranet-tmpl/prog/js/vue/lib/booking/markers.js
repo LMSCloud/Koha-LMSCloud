@@ -8,7 +8,7 @@
  */
 
 import { addOpenDays, formatYMD, toDay, today } from "./dates.js";
-import { calculateMaxEndDate } from "./availability/predicate.js";
+import { latestEndDate } from "./availability/predicate.js";
 import { idsEqual } from "../../utils/functions.js";
 import { $__ } from "@koha-vue/i18n";
 
@@ -204,6 +204,9 @@ export function getDateFeedbackMessage(date, context) {
             selectedDateRange,
             unavailableByDate,
             holidays,
+            rules: Array.isArray(context.circulationRules)
+                ? context.circulationRules[0]
+                : context.circulationRules,
         });
         return { message: reason, variant: "danger" };
     }
@@ -293,11 +296,12 @@ function getDisabledReason(d, dateKey, ctx) {
 
     // Exceeds maximum booking period
     if (ctx.isSelectingEnd && ctx.maxPeriod > 0 && ctx.selectedDateRange?.[0]) {
-        const maxEnd = calculateMaxEndDate(
+        const maxEnd = latestEndDate(
             ctx.selectedDateRange[0],
+            ctx.rules,
             ctx.maxPeriod
         );
-        if (d.isAfter(maxEnd, "day")) {
+        if (maxEnd && d.isAfter(maxEnd, "day")) {
             return $__(
                 "Cannot select: exceeds maximum booking period (%s days)"
             ).format(ctx.maxPeriod);

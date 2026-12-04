@@ -617,6 +617,31 @@ function useValidationSection({ status, data, draft, availability }) {
         );
     }
 
+    // LMSCloud: the latest end of a booking is the due date the server
+    // calculates for the chosen start, so the calendar matches the server's
+    // period check (closed days, daysmode). Refetched whenever the start or
+    // the rules context changes; until it arrives the calendar falls back
+    // to start + maximum period.
+    watch(
+        [
+            () => draft.selectedDateRange.value?.[0] ?? null,
+            () => data.circulationRulesContext.value,
+            () => availability.dateRangeConstraint.value,
+        ],
+        ([start, rulesContext, dateRangeConstraint]) => {
+            data.invalidateCalculatedDue();
+            const constrained =
+                dateRangeConstraint === "issuelength" ||
+                dateRangeConstraint === "issuelength_with_renewals";
+            if (start && rulesContext && constrained) {
+                data.fetchCalculatedDue(start);
+            } else {
+                data.invalidateRequests("calculatedDue");
+            }
+        },
+        { flush: "sync" }
+    );
+
     // A range picked for one item can be taken for another: say so as soon
     // as the item (or what decides its availability) changes, instead of
     // only failing when the booking is submitted
