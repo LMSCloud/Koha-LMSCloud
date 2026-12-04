@@ -179,4 +179,46 @@ describe("LMSCloud record bookings list", () => {
                     .format("YYYY-MM-DD")}`
             );
     });
+
+    it("shows current checkouts on the timeline and keeps bookings off them", function () {
+        const issued_item = this.biblio.items[2];
+        visitList();
+        cy.window().its("timeline").should("exist");
+
+        cy.get("#bookings-timeline .vis-item.checkout").should(
+            "contain",
+            "Checked out"
+        );
+        cy.window().then(win => {
+            const W = win as any;
+            const entries = W.timeline.itemsData.get();
+            const checkout = entries.find(i => i.className === "checkout");
+            expect(checkout.group).to.equal(issued_item.item_id);
+            expect(checkout.editable).to.equal(false);
+
+            // Without the issued booking, only the checkout is in the way
+            W.timeline.itemsData.remove(
+                entries
+                    .filter(
+                        i =>
+                            i.group === issued_item.item_id &&
+                            i.className !== "checkout"
+                    )
+                    .map(i => i.id)
+            );
+            let accepted = false;
+            W.timeline.itemSet.options.onMoving(
+                {
+                    id: 0,
+                    group: issued_item.item_id,
+                    start: checkout.start,
+                    end: checkout.end,
+                },
+                () => {
+                    accepted = true;
+                }
+            );
+            expect(accepted).to.equal(false);
+        });
+    });
 });
