@@ -22,6 +22,8 @@ const SYSPREFS = [
     "OpacDetailBookShopLinks",
     "OpacDetailBookShopLinkContentISBN",
     "OPACBookings",
+    "OPACBookingDefaultLibraryEnabled",
+    "OPACBookingDefaultLibrary",
 ];
 
 describe("LMSCloud OPAC detail", () => {
@@ -261,5 +263,25 @@ describe("LMSCloud OPAC detail", () => {
         visitDetail();
         cy.get("[data-booking-modal]").first().click();
         cy.get("#booking_itemtype").should("exist");
+    });
+
+    it("lets the patron pick the pickup location unless a default library is fixed", function () {
+        cy.set_syspref("OPACBookings", 1);
+        cy.set_syspref("OPACBookingDefaultLibraryEnabled", 0);
+        opacLogin(this.patron);
+
+        visitDetail();
+        cy.get("[data-booking-modal]").first().click();
+        cy.get("#pickup_library_id").should("exist");
+
+        staffLogin();
+        cy.set_syspref("OPACBookingDefaultLibraryEnabled", 1);
+        cy.set_syspref("OPACBookingDefaultLibrary", this.patron.library_id);
+        opacLogin(this.patron);
+
+        visitDetail();
+        cy.get("[data-booking-modal]").first().click();
+        cy.get("#booking_period").should("exist");
+        cy.get("#pickup_library_id").should("not.exist");
     });
 });
