@@ -36,7 +36,9 @@
                         :show-item-type-select-when-mixed="
                             showItemTypeSelectWhenMixed
                         "
-                        :show-pickup-location-select="showPickupLocationSelect"
+                        :show-pickup-location-select="
+                            effectiveShowPickupLocationSelect
+                        "
                         :submit-type="submitType"
                         :submit-url="submitUrl"
                         :date-range-constraint="dateRangeConstraint"
@@ -187,6 +189,19 @@ const modalTitle = computed(
         props.title ||
         (props.bookingId ? $__("Edit booking") : $__("Place booking"))
 );
+
+// Only the OPAC island passes opacDefaultBookingLibraryEnabled. There the
+// patron picks the pickup location unless OPACBookingDefaultLibraryEnabled
+// fixes it; staff pages decide with showPickupLocationSelect.
+const effectiveShowPickupLocationSelect = computed(() => {
+    if (props.opacDefaultBookingLibraryEnabled === null) {
+        return props.showPickupLocationSelect;
+    }
+    const enabled =
+        props.opacDefaultBookingLibraryEnabled === true ||
+        String(props.opacDefaultBookingLibraryEnabled) === "1";
+    return !enabled;
+});
 
 /**
  * Activate the booking form and show its Bootstrap modal shell.

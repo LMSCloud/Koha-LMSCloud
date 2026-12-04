@@ -16,8 +16,9 @@
 <div id="booking-modal-mount">
     <booking-modal
         biblionumber="[% biblionumber | html %]"
-        [%# The OPAC form carries no patron, item or pickup selects, so it needs
-            none of the staff modal's width %]
+        [%# The OPAC form carries no patron or item selects (only the pickup
+            select, unless OPACBookingDefaultLibraryEnabled fixes the library), so
+            it needs none of the staff modal's width %]
         size="md"
         [%# Mixed item types: the patron picks book or DVD; one type needs no choice %]
         show-item-type-select-when-mixed
