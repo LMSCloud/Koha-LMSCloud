@@ -91,9 +91,16 @@
                 dataType: 'json',
                 type: 'GET',
             });
+            // LMSCloud: current checkouts are shown too, and bookings can't be dragged over them
+            var checkouts = $.ajax({
+                url: '/api/v1/biblios/%s/checkouts?_per_page=-1'.format(biblionumber),
+                headers: { 'x-koha-embed': 'patron' },
+                dataType: 'json',
+                type: 'GET',
+            });
 
-            $.when(items, bookings).then(
-                function(items, bookings){
+            $.when(items, bookings, checkouts).then(
+                function(items, bookings, checkouts){
                     var itemsSet = new vis.DataSet([{
                         id: 0,
                         content: _("Record level")
@@ -132,6 +139,23 @@
                             [% END %]
                             type: 'range',
                             group: booking.item_id ?? 0,
+                        });
+                    }
+                    for (const checkout of checkouts[0]) {
+                        const patronContent = $patron_to_html(checkout.patron, {
+                            display_cardnumber: true,
+                            url: false
+                        });
+                        const dueServerTz = checkout.due_date ? dayjs(checkout.due_date).tz($timezone()) : dayjs().add(1, "year");
+                        bookingsSet.add({
+                            id: `checkout-${checkout.checkout_id}`,
+                            start: $toDisplayDate(dayjs(checkout.checkout_date).tz($timezone())),
+                            end: $toDisplayDate(dueServerTz),
+                            content: _("Checked out: %s").format(patronContent),
+                            className: "checkout",
+                            editable: false,
+                            type: 'range',
+                            group: checkout.item_id,
                         });
                     }
 

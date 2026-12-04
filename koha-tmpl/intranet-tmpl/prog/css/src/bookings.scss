@@ -51,6 +51,14 @@
                 transparent 20px
             );
         }
+
+        // LMSCloud: current checkouts
+        &.checkout {
+            background-color: var(--bookings-timeline-bg-checkout);
+            border-color: var(--bookings-timeline-bg-checkout);
+            color: var(--bookings-timeline-text-checkout);
+            font-weight: bold;
+        }
     }
 }
 
