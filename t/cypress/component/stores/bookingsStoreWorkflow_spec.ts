@@ -772,4 +772,76 @@ describe("bookings store workflow", () => {
                 expect(store.circulationRules[0].issuelength).to.equal(14);
             });
     });
+
+    // LMSCloud: the template passes all item types with their parent type
+    describe("parent item types", () => {
+        const DVD = {
+            ...ITEM,
+            item_id: 102,
+            external_id: "ITEM102",
+            effective_item_type_id: "DVD",
+        };
+        const HIERARCHY = {
+            BK: { description: "Books", parent_type: "MEDIA" },
+            DVD: { description: "DVDs", parent_type: "MEDIA" },
+            MEDIA: { description: "Media", parent_type: null },
+            MAP: { description: "Maps", parent_type: "PRINT" },
+            PRINT: { description: "Print", parent_type: null },
+        };
+
+        it("offers a parent type that groups two of the record's types and matches their items", () => {
+            cy.intercept("GET", "**/api/v1/biblios/*/items*", {
+                body: [ITEM, DVD],
+            }).as("bookableItems");
+            cy.intercept("GET", "**/api/v1/biblios/*/pickup_locations*", {
+                body: [{ ...LOCATION, pickup_items: [101, 102] }],
+            }).as("pickupLocations");
+            const store = makeStore();
+            // Opened inside the chain, so the intercepts above are in place
+            cy.wrap(null)
+                .then(() =>
+                    store.openForCreate({
+                        biblionumber: 1,
+                        patronId: 42,
+                        pickupLibraryId: "CPL",
+                        itemTypeHierarchy: HIERARCHY,
+                    })
+                )
+                .then(() => {
+                    expect(
+                        store.itemTypes.map(t => t.item_type_id)
+                    ).to.have.members(["BK", "DVD", "MEDIA"]);
+                    expect(
+                        store.itemTypes.find(t => t.item_type_id === "MEDIA")
+                            .description
+                    ).to.equal("Media");
+                    store.bookingItemtypeId = "MEDIA";
+                    expect(
+                        store.constrainedBookableItems.map(i => i.item_id)
+                    ).to.deep.equal([101, 102]);
+                });
+        });
+
+        it("does not offer a parent type for a single child type", () => {
+            cy.intercept("GET", "**/api/v1/biblios/*/items*", {
+                body: [{ ...ITEM, effective_item_type_id: "MAP" }],
+            }).as("bookableItems");
+            const store = makeStore();
+            // Opened inside the chain, so the intercepts above are in place
+            cy.wrap(null)
+                .then(() =>
+                    store.openForCreate({
+                        biblionumber: 1,
+                        patronId: 42,
+                        pickupLibraryId: "CPL",
+                        itemTypeHierarchy: HIERARCHY,
+                    })
+                )
+                .then(() => {
+                    expect(
+                        store.itemTypes.map(t => t.item_type_id)
+                    ).to.deep.equal(["MAP"]);
+                });
+        });
+    });
 });

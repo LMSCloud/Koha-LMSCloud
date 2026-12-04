@@ -10,6 +10,7 @@ import {
     constrainPickupLocations,
     constrainBookableItems,
     constrainItemTypes,
+    itemMatchesItemType,
 } from "@koha-vue/lib/booking/constraints.js";
 
 const LOCATIONS = [
@@ -68,5 +69,62 @@ describe("constrainItemTypes", () => {
     it("keeps types with items pickable at the selected location", () => {
         const result = constrainItemTypes(TYPES, ITEMS, LOCATIONS, "MPL", null);
         expect(result.filtered.map(t => t.item_type_id)).to.deep.equal(["BK"]);
+    });
+});
+
+// LMSCloud: a parent item type (MEDIA) stands for the items of its child
+// types (BK, DVD) once the store offers it.
+describe("parent item types", () => {
+    const PARENTS = { MEDIA: ["BK", "DVD"] };
+    const WITH_PARENT = [
+        ...TYPES,
+        { item_type_id: "MEDIA", description: "Media" },
+    ];
+
+    it("matches an item by its own type or by a parent of it", () => {
+        expect(itemMatchesItemType(ITEMS[1], "DVD", PARENTS)).to.equal(true);
+        expect(itemMatchesItemType(ITEMS[1], "MEDIA", PARENTS)).to.equal(true);
+        expect(itemMatchesItemType(ITEMS[1], "BK", PARENTS)).to.equal(false);
+        expect(itemMatchesItemType(ITEMS[1], "MEDIA")).to.equal(false);
+    });
+
+    it("keeps the items of all child types for the parent", () => {
+        const result = constrainBookableItems(
+            ITEMS,
+            LOCATIONS,
+            null,
+            "MEDIA",
+            PARENTS
+        );
+        expect(result.filtered.map(i => i.item_id)).to.deep.equal([1, 2, 3]);
+    });
+
+    it("keeps the pickup locations of all child types for the parent", () => {
+        const result = constrainPickupLocations(
+            LOCATIONS,
+            ITEMS,
+            "MEDIA",
+            null,
+            PARENTS
+        );
+        expect(result.filtered.map(l => l.library_id)).to.deep.equal([
+            "CPL",
+            "MPL",
+        ]);
+    });
+
+    it("offers the parent type next to the selected item's own type", () => {
+        const result = constrainItemTypes(
+            WITH_PARENT,
+            ITEMS,
+            LOCATIONS,
+            null,
+            2,
+            PARENTS
+        );
+        expect(result.filtered.map(t => t.item_type_id)).to.deep.equal([
+            "DVD",
+            "MEDIA",
+        ]);
     });
 });
