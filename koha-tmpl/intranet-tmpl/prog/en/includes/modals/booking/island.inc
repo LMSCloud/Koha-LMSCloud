@@ -1,4 +1,5 @@
 [% USE raw %]
+[% USE Koha %]
 [% USE Asset %]
 [% USE To %]
 [% USE AdditionalFields %]
@@ -13,7 +14,14 @@
     }
 </style>
 <div id="booking-modal-mount">
-    <booking-modal biblionumber="[% biblionumber | html %]" show-patron-select show-item-details-selects show-pickup-location-select date-range-constraint="issuelength_with_renewals"></booking-modal>
+    [%# Same fallback as the OPAC island and the due date calculation in Koha/REST/V1/CirculationRules.pm %]
+    <booking-modal
+        biblionumber="[% biblionumber | html %]"
+        show-patron-select
+        show-item-details-selects
+        show-pickup-location-select
+        date-range-constraint="[% (Koha.Preference('BookingDateRangeConstraint') || 'issuelength_with_renewals') | html %]"
+    ></booking-modal>
 </div>
 [% Asset.js("js/modals/booking.js") | $raw %]
 <script nonce="[% Koha.CSPNonce | $raw %]" type="module">
