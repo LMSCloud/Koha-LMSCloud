@@ -754,6 +754,8 @@ modules:
             -
               columnname: end_date
             -
+              columnname: extended_attributes
+            -
               columnname: actions
               cannot_be_toggled: 1
               cannot_be_modified: 1
@@ -2517,6 +2519,10 @@ modules:
                     columnname: patron
                 -
                     columnname: booking_dates
+                -
+                    columnname: item_holding_library
+                -
+                    columnname: extended_attributes
 
   opac:
     biblio-detail:

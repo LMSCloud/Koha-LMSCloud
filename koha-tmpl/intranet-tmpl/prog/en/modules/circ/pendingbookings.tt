@@ -116,6 +116,9 @@
     [% INCLUDE 'datatables.inc' %]
     [% INCLUDE 'js-biblio-format.inc' %]
     [% INCLUDE 'js-date-format.inc' %]
+    [% Asset.js("js/additional-fields.js") | $raw %]
+    [% Asset.js("js/bookings/common.js") | $raw %]
+    [% INCLUDE 'bookings-additional-fields-data.inc' %]
     <script>
         let table_settings = [% TablesSettings.GetTableSettings( 'circ', 'bookings', 'bookings-to-collect', 'json' ) | $raw %];
 
@@ -128,6 +131,7 @@
             var coded_values = {
                 library: new Map(all_libraries.map( l => [l.branchname, l.branchcode] )),
             };
+            const library_names = new Map(all_libraries.map(l => [l.branchcode, l.branchname]));
 
             let filters_options = {
                 libraries: all_libraries,
@@ -181,7 +185,8 @@
                     "item+strings",
                     "item.checkout",
                     "patron",
-                    "pickup_library"
+                    "pickup_library",
+                    "extended_attributes"
                 ],
                 order: [[ 7, "asc" ]],
                 columns: [{
@@ -276,6 +281,30 @@
                     orderable: true,
                     render: function(data, type, row, meta) {
                         return $date(row.start_date) + ' - ' + $date(row.end_date);
+                    }
+                },
+                [%# LMSCloud: where the item is now, so staff know where to fetch it from %]
+                {
+                    data: "item.holding_library_id",
+                    title: _("Holding library"),
+                    searchable: false,
+                    orderable: true,
+                    render: function( data, type, row, meta ) {
+                        if ( !row.item ) {
+                            return "";
+                        }
+                        return escape_str(library_names.get(row.item.holding_library_id) ?? row.item.holding_library_id ?? "");
+                    }
+                },
+                [%# LMSCloud: the booking's additional field values %]
+                {
+                    data: "extended_attributes",
+                    title: _("Additional fields"),
+                    searchable: false,
+                    orderable: false,
+                    render: function(data, type, row, meta) {
+                        const { fieldTypes, authorisedValues } = window.bookingAdditionalFieldsData;
+                        return BookingsTable.additionalFieldsContent(row, fieldTypes, authorisedValues);
                     }
                 }]
             }, table_settings, 1, additional_filters, filters_options);

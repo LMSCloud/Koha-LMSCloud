@@ -68,6 +68,7 @@
     [% Asset.js("js/combobox.js") | $raw %]
     [% Asset.js("js/additional-filters.js") | $raw %]
     [% Asset.js("js/bookings/common.js") | $raw %]
+    [% INCLUDE 'bookings-additional-fields-data.inc' %]
     <script nonce="[% Koha.CSPNonce | $raw %]">
         var cancel_success = 0;
         var bookings_table;
@@ -352,6 +353,17 @@
                             orderable: true,
                             render: function (data, type, row, meta) {
                                 return $date(row.end_date);
+                            },
+                        },
+                        [%# LMSCloud: the booking's additional field values %]
+                        {
+                            data: "extended_attributes",
+                            title: _("Additional fields"),
+                            searchable: false,
+                            orderable: false,
+                            render: function (data, type, row, meta) {
+                                const { fieldTypes, authorisedValues } = window.bookingAdditionalFieldsData;
+                                return BookingsTable.additionalFieldsContent(row, fieldTypes, authorisedValues);
                             },
                         },
                         {
