@@ -9,6 +9,7 @@ import {
     extractBookingConfiguration,
     toEffectiveRules,
     calculateMaxBookingPeriod,
+    latestEndDate,
 } from "@koha-vue/lib/booking/availability/predicate.js";
 
 describe("calculateMaxBookingPeriod", () => {
@@ -131,5 +132,40 @@ describe("toEffectiveRules", () => {
         // Without baseRules, the function still applies the maxBookingPeriod
         // (no underlying field to strip), producing { maxPeriod: 14 }.
         expect(result.maxPeriod).to.equal(14);
+    });
+});
+
+// LMSCloud: the server's due date for the chosen start counts closed days
+// and the daysmode, like its own booking period check
+describe("latestEndDate", () => {
+    const START = "2026-03-02T00:00:00";
+    const CALCULATED = {
+        calculated_due_date: "2026-03-18 23:59:00",
+        calculated_for_start: START,
+    };
+
+    it("uses the due date calculated for this start", () => {
+        expect(
+            latestEndDate(START, CALCULATED, 14).format("YYYY-MM-DD")
+        ).to.equal("2026-03-18");
+    });
+
+    it("falls back to start + maximum period for another start", () => {
+        expect(
+            latestEndDate("2026-03-05T00:00:00", CALCULATED, 14).format(
+                "YYYY-MM-DD"
+            )
+        ).to.equal("2026-03-19");
+    });
+
+    it("falls back when the due date has no start", () => {
+        const rules = { calculated_due_date: "2026-03-18 23:59:00" };
+        expect(latestEndDate(START, rules, 14).format("YYYY-MM-DD")).to.equal(
+            "2026-03-16"
+        );
+    });
+
+    it("has no limit without a maximum period or a due date", () => {
+        expect(latestEndDate(START, {}, null)).to.be.null;
     });
 });

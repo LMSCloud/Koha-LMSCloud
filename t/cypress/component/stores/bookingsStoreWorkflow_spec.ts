@@ -844,4 +844,55 @@ describe("bookings store workflow", () => {
                 });
         });
     });
+
+    // LMSCloud: the latest end comes from the server's due date calculation
+    it("fetches the calculated due date for the chosen start and drops it when the start changes", () => {
+        const START = "2026-03-02T00:00:00.000Z";
+        cy.intercept("GET", "**/api/v1/circulation_rules*", req => {
+            if (req.query.calculate_dates) req.alias = "calculatedDue";
+            req.reply({
+                body: [
+                    req.query.calculate_dates
+                        ? {
+                              ...RULES,
+                              calculated_due_date: "2026-03-18 23:59:00",
+                              calculated_period_days: 16,
+                          }
+                        : RULES,
+                ],
+            });
+        }).as("circulationRules");
+        const store = makeStore();
+        cy.wrap(null)
+            .then(() =>
+                store.openForCreate({
+                    biblionumber: 1,
+                    patronId: 42,
+                    itemtypeId: "BK",
+                    pickupLibraryId: "CPL",
+                    dateRangeConstraint: "issuelength",
+                })
+            )
+            .then(() => {
+                expect(store.circulationRules[0].calculated_due_date).to.equal(
+                    undefined
+                );
+                store.selectedDateRange = [START];
+            });
+        cy.wait("@calculatedDue")
+            .its("request.query")
+            .should("include", { calculate_dates: "true", start_date: START });
+        cy.wrap(store)
+            .its("circulationRules.0.calculated_for_start")
+            .should("equal", START);
+        cy.wrap(null).then(() => {
+            expect(store.circulationRules[0].calculated_due_date).to.equal(
+                "2026-03-18 23:59:00"
+            );
+            store.selectedDateRange = [];
+            expect(store.circulationRules[0].calculated_due_date).to.equal(
+                undefined
+            );
+        });
+    });
 });
