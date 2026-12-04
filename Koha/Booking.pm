@@ -471,7 +471,9 @@ sub _skip_clash_detection {
 
 =head3 _should_validate_date_range
 
-Determines if date range validation should be performed based on booking status
+Determines if date range validation should be performed based on booking status.
+An issued booking follows its checkout, whose due date the circulation rules
+already limit, so checkouts and renewals can move its end past the period.
 
 =cut
 
@@ -479,6 +481,7 @@ sub _should_validate_date_range {
     my ($self) = @_;
 
     return 0 if $self->_skip_clash_detection;
+    return 0 if ( $self->status // q{} ) eq 'issued';
 
     if ( $self->in_storage ) {
         if ( any { $_ eq $self->status } qw( cancelled completed ) ) {
