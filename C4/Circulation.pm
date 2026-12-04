@@ -1831,9 +1831,12 @@ sub AddIssue {
                             $booking->status('issued');
 
                             # Sync any due date override back to the booking end_date so the
-                            # booking and checkout agree from the moment of issue
-                            my $booking_end = dt_from_string( $booking->end_date );
-                            if ( $datedue->compare($booking_end) != 0 ) {
+                            # booking and checkout agree from the moment of issue.
+                            # LMSCloud: due dates are kept to the minute while bookings end at
+                            # 23:59:59, so compare to the minute; otherwise every checkout from a
+                            # booking changes its end by 59 seconds and notifies the patron
+                            my $booking_end = dt_from_string( $booking->end_date )->truncate( to => 'minute' );
+                            if ( $datedue->clone->truncate( to => 'minute' )->compare($booking_end) != 0 ) {
                                 $booking->end_date($datedue);
 
                                 # An early collection can be due back before the booked period
@@ -3811,8 +3814,10 @@ sub AddRenewal {
             if ( $issue->booking_id ) {
                 my $booking = Koha::Bookings->find( $issue->booking_id );
                 if ( $booking && $booking->status eq 'issued' ) {
-                    my $booking_end = dt_from_string( $booking->end_date );
-                    if ( $datedue->compare($booking_end) != 0 ) {
+
+                    # LMSCloud: compare to the minute, as at issue time
+                    my $booking_end = dt_from_string( $booking->end_date )->truncate( to => 'minute' );
+                    if ( $datedue->clone->truncate( to => 'minute' )->compare($booking_end) != 0 ) {
                         try {
                             $booking->end_date($datedue);
 
