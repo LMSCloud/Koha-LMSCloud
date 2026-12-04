@@ -19,15 +19,18 @@
 
 use Modern::Perl;
 
-use Test::More tests => 3;
+use Test::More tests => 4;
 use Test::NoWarnings;
 use Test::Mojo;
 
+use C4::Circulation qw( AddIssue AddRenewal );
 use Koha::Booking;
 use Koha::Bookings;
 use Koha::CirculationRules;
 use Koha::Database;
 use Koha::DateUtils qw( dt_from_string output_pref );
+use Koha::Items;
+use Koha::Patrons;
 
 use t::lib::Mocks;
 use t::lib::TestBuilder;
@@ -38,6 +41,7 @@ my $t       = Test::Mojo->new('Koha::REST::V1');
 
 t::lib::Mocks::mock_preference( 'RESTBasicAuth',              1 );
 t::lib::Mocks::mock_preference( 'BookingDateRangeConstraint', 'issuelength' );
+t::lib::Mocks::mock_preference( 'NotifyPasswordChange',       0 );
 
 sub rfc3339 {
     my ($dt) = @_;
@@ -130,6 +134,51 @@ subtest 'PATCH extending beyond the loan period returns 400' => sub {
         dt_from_string( Koha::Bookings->find( $booking->booking_id )->end_date )->ymd,
         $start->clone->add( days => 2 )->ymd,
         'End date unchanged'
+    );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Checkouts and renewals move an issued booking past the period' => sub {
+    plan tests => 4;
+
+    $schema->storage->txn_begin;
+
+    my $data = setup();
+    t::lib::Mocks::mock_userenv( { branchcode => $data->{booking}->{pickup_library_id} } );
+    Koha::CirculationRules->set_rules(
+        {
+            categorycode => undef,
+            itemtype     => undef,
+            branchcode   => undef,
+            rules        => { renewalperiod => 7, renewalsallowed => 3 },
+        }
+    );
+    my $start   = dt_from_string->truncate( to => 'day' );
+    my $booking = Koha::Booking->new(
+        {
+            %{ $data->{booking} },
+            start_date => $start,
+            end_date   => $start->clone->add( days => 2 )->set( hour => 23, minute => 59, second => 59 )
+        }
+    )->store;
+    my $patron = Koha::Patrons->find( $data->{booking}->{patron_id} );
+    my $item   = Koha::Items->find( $data->{booking}->{item_id} );
+
+    # Staff override the due date beyond the two days the booking may last
+    my $due = $start->clone->add( days => 5 )->set( hour => 23, minute => 59 );
+    AddIssue( $patron, $item->barcode, $due );
+    $booking->discard_changes;
+    is( $booking->status,                          'issued',  'The checkout issues the booking' );
+    is( dt_from_string( $booking->end_date )->ymd, $due->ymd, 'The booking end follows the overridden due date' );
+
+    my $renewed = AddRenewal(
+        { borrowernumber => $patron->id, itemnumber => $item->id, branch => $data->{booking}->{pickup_library_id} } );
+    $booking->discard_changes;
+    is( $item->checkout->renewals_count, 1, 'The checkout is renewed' );
+    is(
+        dt_from_string( $booking->end_date )->ymd, dt_from_string($renewed)->ymd,
+        'The booking end follows the renewal'
     );
 
     $schema->storage->txn_rollback;
