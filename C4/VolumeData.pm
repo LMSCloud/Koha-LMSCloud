@@ -241,7 +241,7 @@ sub SearchVolumeData {
   $linked = hasLinkToRecord($marcrecord,$refnumber,$orgcode);
 
 Checks whether one of the linking fields 770, 772, 773, 774, 775, 776, 777, 780, 785,
-787, 800, 810 or 811 of the MARC record contains in subfield $w exactly the value
+787, 800, 810, 811 or 830 of the MARC record contains in subfield $w exactly the value
 "(<orgcode>)<refnumber>" or "<refnumber>". If no orgcode is provided, a value
 "(<any code>)<refnumber>" is accepted as well.
 
@@ -256,7 +256,9 @@ sub hasLinkToRecord {
     return 0 if ( $refnumber eq '' );
 
     foreach my $field (
-        $marcrecord->field( '770', '772', '773', '774', '775', '776', '777', '780', '785', '787', '800', '810', '811' )
+        $marcrecord->field(
+            '770', '772', '773', '774', '775', '776', '777', '780', '785', '787', '800', '810', '811', '830'
+        )
         )
     {
         foreach my $value ( $field->subfield('w') ) {
