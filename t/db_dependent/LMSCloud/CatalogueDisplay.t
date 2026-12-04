@@ -19,12 +19,14 @@
 
 use Modern::Perl;
 
-use Test::More tests => 3;
+use Test::More tests => 4;
 use Test::NoWarnings;
 
 use MARC::Field;
+use MARC::Record;
 
 use C4::Biblio qw( ModBiblio );
+use C4::VolumeData;
 use C4::XSLT;
 use Koha::Biblios;
 use Koha::Database;
@@ -83,4 +85,30 @@ subtest 'Staff detail XSLT labels and abridges 520 like 22.11' => sub {
     unlike( $html, qr{Long review}, 'Review hides $a when $b is present' );
     like( $html, qr{<span class="label">Summary: </span>Summary text}, 'ind1=8 is labelled as summary' );
     unlike( $html, qr{<span class="label"></span>}, 'No empty 520 label' );
+};
+
+subtest 'hasLinkToRecord() accepts series links in 800 and 830' => sub {
+    plan tests => 5;
+
+    my $volume = sub {
+        my ( $tag, $w ) = @_;
+        my $record = MARC::Record->new;
+        $record->append_fields( MARC::Field->new( $tag, '1', '0', a => 'A man and his cat', w => $w ) );
+        return $record;
+    };
+
+    ok( C4::VolumeData::hasLinkToRecord( $volume->( '800', '(DE-Test)1234' ), '1234', 'DE-Test' ), '800$w links' );
+    ok( C4::VolumeData::hasLinkToRecord( $volume->( '830', '(DE-Test)1234' ), '1234', 'DE-Test' ), '830$w links' );
+    ok(
+        C4::VolumeData::hasLinkToRecord( $volume->( '830', '1234' ), '1234', 'DE-Test' ),
+        '830$w without org code links'
+    );
+    ok(
+        !C4::VolumeData::hasLinkToRecord( $volume->( '830', '(DE-600)1234-1' ), '1234', 'DE-Test' ),
+        '830$w to another record does not link'
+    );
+    ok(
+        !C4::VolumeData::hasLinkToRecord( $volume->( '490', '(DE-Test)1234' ), '1234', 'DE-Test' ),
+        'Fields outside the link list are ignored'
+    );
 };
