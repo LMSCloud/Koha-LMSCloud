@@ -15,8 +15,8 @@
                     <input type="text" size="16" id="journalto" name="journalto" value="[% journalto | html %]" class="flatpickr" data-flatpickr-enable-time="true" />
                     <input type="hidden" name="finestype" value="payinoutoverview" />
                     <input type="hidden" name="printview" value="" />
-                    <button id="noprintview" type="submit" name="allFromOpening" value="0">Select</button>
-                    <button id="printview" type="button" name="printview" value="print">Printview</button>
+                    <button id="noprintview" class="btn btn-default btn-xs" type="submit" name="allFromOpening" value="0">Select</button>
+                    <button id="printview" class="btn btn-default btn-xs" type="button" name="printview" value="print">Printview</button>
                 </li>
             </ol>
         </fieldset>

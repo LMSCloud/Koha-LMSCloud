@@ -16,8 +16,8 @@
                         <input type="text" size="16" id="journalto" name="journalto" value="[% journalto | html %]" class="flatpickr" data-flatpickr-enable-time="true" />
                         <input type="hidden" name="finestype" value="inoutpaymentoverview" />
                         <input type="hidden" name="printview" value="" />
-                        <button id="noprintview" type="submit" name="allFromOpening" value="0">Select</button>
-                        <button id="printview" type="button" name="printview" value="print">Printview</button>
+                        <button id="noprintview" class="btn btn-default btn-xs" type="submit" name="allFromOpening" value="0">Select</button>
+                        <button id="printview" class="btn btn-default btn-xs" type="button" name="printview" value="print">Printview</button>
                     </li>
                 </ol>
             </fieldset>
@@ -129,8 +129,8 @@
                             <option value="" selected="selected">All libraries</option>
                             [% PROCESS options_for_libraries libraries => Branches.all( selected => reportbranch, restrict => 'NoMobileStations' ) %]
                         </select>
-                        <button id="noprintview" type="submit" name="allFromOpening" value="0">Select</button>
-                        <button id="printview" type="submit" name="printview" value="print">Printview</button>
+                        <button id="noprintview" class="btn btn-default btn-xs" type="submit" name="allFromOpening" value="0">Select</button>
+                        <button id="printview" class="btn btn-default btn-xs" type="submit" name="printview" value="print">Printview</button>
                     </li>
                 </ol>
             </fieldset>
