@@ -38,9 +38,22 @@ use Storable qw(dclone);
 use Koha::ItemTypes;
 use Koha::Libraries;
 use Koha::AuthorisedValues;
+use Koha::AuthorisedValueCategories;
+use C4::Koha qw( GetAuthorisedValues );
 
 use constant false => 0;
 use constant true  => 1;
+
+# An authorised value of the reason categories with this marker in lib_opac
+# must not be used for new payouts, deposits or adjustments.
+use constant OBSOLETE_REASON_MARKER => '<obsolet>';
+
+# Authorised value categories of the reasons per cash register action
+my %REASON_CATEGORY = (
+    PAYOUT     => 'CASHREG_PAYOUT',
+    DEPOSIT    => 'CASHREG_DEPOSIT',
+    ADJUSTMENT => 'CASHREG_ADJUST',
+);
 
 use vars qw(@ISA @EXPORT @EXPORT_OK);
 
@@ -424,12 +437,18 @@ sub registerCreditPayout {
 
   $cash_management->registerAdjustment($branch, $manager_id, $amount, $payment_note, $reason)
 
-Registers a payment to the opened cash register of the manager.
+Registers an adjustment to the opened cash register of the manager.
+
+Returns 0 if the booking was done or skipped because no cash register is opened.
+Returns 'OBSOLETE_REASON' and books nothing if the reason is marked as obsolete
+(see isObsoleteReason).
 
 =cut
 
 sub registerAdjustment {
     my ( $self, $branch, $manager_id, $amount, $comment, $reason ) = @_;
+
+    return 'OBSOLETE_REASON' if $self->isObsoleteReason( 'ADJUSTMENT', $reason );
 
     my $cashreg = getOpenedCashRegister( $branch, $manager_id );
     if ($cashreg) {
@@ -446,10 +465,16 @@ sub registerAdjustment {
 The action is used for cash payments. Typically thisis a transfer from the cash register to
 the central cash register of the organisation or to a bank.
 
+Returns 0 if the booking was done or skipped because no cash register is opened.
+Returns 'OBSOLETE_REASON' and books nothing if the reason is marked as obsolete
+(see isObsoleteReason).
+
 =cut
 
 sub registerCashPayment {
     my ( $self, $branch, $manager_id, $amount, $comment, $reason ) = @_;
+
+    return 'OBSOLETE_REASON' if $self->isObsoleteReason( 'PAYOUT', $reason );
 
     my $cashreg = getOpenedCashRegister( $branch, $manager_id );
     if ($cashreg) {
@@ -465,10 +490,16 @@ sub registerCashPayment {
 
 The action is used for cash deposits.
 
+Returns 0 if the booking was done or skipped because no cash register is opened.
+Returns 'OBSOLETE_REASON' and books nothing if the reason is marked as obsolete
+(see isObsoleteReason).
+
 =cut
 
 sub registerCashDeposit {
     my ( $self, $branch, $manager_id, $amount, $comment, $reason ) = @_;
+
+    return 'OBSOLETE_REASON' if $self->isObsoleteReason( 'DEPOSIT', $reason );
 
     my $cashreg = getOpenedCashRegister( $branch, $manager_id );
     if ($cashreg) {
@@ -476,6 +507,62 @@ sub registerCashDeposit {
     }
 
     return 0;
+}
+
+=head2 isObsoleteReasonLabel
+
+  C4::CashRegisterManagement::isObsoleteReasonLabel($lib_opac)
+
+Returns true if the OPAC description of an authorised value marks the value
+as obsolete ('<obsolet>', ignoring surrounding whitespace and case).
+
+=cut
+
+sub isObsoleteReasonLabel {
+    my $lib_opac = shift // '';
+    $lib_opac =~ s/^\s+|\s+$//g;
+    return lc($lib_opac) eq OBSOLETE_REASON_MARKER ? 1 : 0;
+}
+
+=head2 isObsoleteReason
+
+  $cash_management->isObsoleteReason($action, $reason)
+
+Returns true only if the authorised value category of the action
+(PAYOUT: CASHREG_PAYOUT, DEPOSIT: CASHREG_DEPOSIT, ADJUSTMENT: CASHREG_ADJUST) exists,
+$reason is a value of this category and its OPAC description is '<obsolet>'.
+In all other cases (empty reason, missing category, unknown value) it returns false,
+so that the booking can be done.
+
+=cut
+
+sub isObsoleteReason {
+    my ( $self, $action, $reason ) = @_;
+
+    return 0 unless defined $reason && length $reason;
+
+    my $category = $REASON_CATEGORY{$action} or return 0;
+    return 0 unless Koha::AuthorisedValueCategories->find($category);
+
+    my $authval = Koha::AuthorisedValues->search( { category => $category, authorised_value => $reason } )->next;
+    return 0 unless $authval;
+
+    return isObsoleteReasonLabel( $authval->lib_opac );
+}
+
+=head2 getBookableReasons
+
+  $cash_management->getBookableReasons($category)
+
+Returns the authorised values of the category like C4::Koha::GetAuthorisedValues
+without the values marked as obsolete. Use it for the selection of reasons of new bookings.
+
+=cut
+
+sub getBookableReasons {
+    my ( $self, $category ) = @_;
+
+    return [ grep { !isObsoleteReasonLabel( $_->{lib_opac} ) } @{ GetAuthorisedValues( $category, 0 ) } ];
 }
 
 =head2 registerCredit

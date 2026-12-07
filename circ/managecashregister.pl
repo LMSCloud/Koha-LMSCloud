@@ -70,13 +70,18 @@ my $debug  = '';
 #  Get Payout reasons from Authorised Values
 #
 ##########################################################
-my $authValuesAll    = {};
-my $authValuesPayout = GetAuthorisedValues( "CASHREG_PAYOUT", 0 );
-foreach my $val (@$authValuesPayout) { $authValuesAll->{ 'PAYOUT' . $val->{authorised_value} } = $val->{lib} }
-my $authValuesDeposit = GetAuthorisedValues( "CASHREG_DEPOSIT", 0 );
-foreach my $val (@$authValuesDeposit) { $authValuesAll->{ 'DEPOSIT' . $val->{authorised_value} } = $val->{lib} }
-my $authValuesAdjust = GetAuthorisedValues( "CASHREG_ADJUST", 0 );
-foreach my $val (@$authValuesAdjust) { $authValuesAll->{ 'ADJUST' . $val->{authorised_value} } = $val->{lib} }
+# authValuesAll contains all values (including the ones marked as obsolete)
+# to show the reasons of the bookings in the cash journal
+my $authValuesAll = {};
+foreach my $val ( @{ GetAuthorisedValues( "CASHREG_PAYOUT", 0 ) } ) {
+    $authValuesAll->{ 'PAYOUT' . $val->{authorised_value} } = $val->{lib};
+}
+foreach my $val ( @{ GetAuthorisedValues( "CASHREG_DEPOSIT", 0 ) } ) {
+    $authValuesAll->{ 'DEPOSIT' . $val->{authorised_value} } = $val->{lib};
+}
+foreach my $val ( @{ GetAuthorisedValues( "CASHREG_ADJUST", 0 ) } ) {
+    $authValuesAll->{ 'ADJUST' . $val->{authorised_value} } = $val->{lib};
+}
 
 ##########################################################
 #
@@ -84,6 +89,11 @@ foreach my $val (@$authValuesAdjust) { $authValuesAll->{ 'ADJUST' . $val->{autho
 #
 ##########################################################
 my $cash_management = C4::CashRegisterManagement->new( $branch, $loggedinuser );
+
+# Values marked as obsolete ('<obsolet>' in the OPAC description) are not offered for new bookings
+my $authValuesPayout  = $cash_management->getBookableReasons("CASHREG_PAYOUT");
+my $authValuesDeposit = $cash_management->getBookableReasons("CASHREG_DEPOSIT");
+my $authValuesAdjust  = $cash_management->getBookableReasons("CASHREG_ADJUST");
 
 my @cash_registers = $cash_management->getPermittedCashRegisters($loggedinuser);
 my $cash_register  = $cash_management->getOpenedCashRegisterByManagerID($loggedinuser);
@@ -171,60 +181,78 @@ if ( $op eq 'open' && $status eq 'open' && $cash_register_id ) {
     my $description     = $query->param('description');
     my $reason          = $query->param('reason');
     my $current_balance = $cash_management->getCurrentBalance($cash_register_id);
+    my ( $booking_done, $booking_error ) = ( 0, 0 );
     if ( $cash_payment && $cash_payment > 0.00 && $cash_payment <= $current_balance ) {
-        $cash_management->registerCashPayment( $branch, $loggedinuser, $cash_payment, $description, $reason );
+        $booking_done = 1;
+        $booking_error =
+            $cash_management->registerCashPayment( $branch, $loggedinuser, $cash_payment, $description, $reason );
+    }
+    if ( $booking_error || !$booking_done ) {
+        $manageaction = 'payout';
+        $template->param(
+            reason        => $reason,
+            description   => $description,
+            cash_payment  => $cash_payment,
+            booking_error => $booking_error
+        );
+    } else {
 
         # redirect to self to avoid form submission on refresh
         print $query->redirect("/cgi-bin/koha/circ/managecashregister.pl");
-    } else {
-        $manageaction = 'payout';
-        $template->param(
-            reason       => $reason,
-            description  => $description,
-            cash_payment => $cash_payment
-        );
     }
 } elsif ( $op eq 'deposit' && $status eq 'manage' ) {
     my $cash_deposit    = $query->param('cash_deposit');
     my $description     = $query->param('description');
     my $reason          = $query->param('reason');
     my $current_balance = $cash_management->getCurrentBalance($cash_register_id);
+    my ( $booking_done, $booking_error ) = ( 0, 0 );
     if ( $cash_deposit > 0.00 ) {
-        $cash_management->registerCashDeposit( $branch, $loggedinuser, $cash_deposit, $description, $reason );
+        $booking_done = 1;
+        $booking_error =
+            $cash_management->registerCashDeposit( $branch, $loggedinuser, $cash_deposit, $description, $reason );
+    }
+    if ( $booking_error || !$booking_done ) {
+        $manageaction = 'deposit';
+        $template->param(
+            reason        => $reason,
+            description   => $description,
+            cash_deposit  => $cash_deposit,
+            booking_error => $booking_error
+        );
+    } else {
         $manageaction = 'journal';
 
         # redirect to self to avoid form submission on refresh
         print $query->redirect("/cgi-bin/koha/circ/managecashregister.pl");
-    } else {
-        $manageaction = 'deposit';
-        $template->param(
-            reason       => $reason,
-            description  => $description,
-            cash_deposit => $cash_deposit
-        );
     }
 } elsif ( $op eq 'adjust' && $status eq 'manage' ) {
     my $cash_adjustment = $query->param('cash_adjustment');
     my $description     = $query->param('description');
     my $reason          = $query->param('reason');
     my $current_balance = $cash_management->getCurrentBalance($cash_register_id);
+    my ( $booking_done, $booking_error ) = ( 0, 0 );
     if (   $cash_adjustment
         && $cash_adjustment != 0.00
         && !( $current_balance < 0.00  && $cash_adjustment < 0.00 )
         && !( $current_balance >= 0.00 && ( $cash_adjustment + $current_balance ) < 0.00 ) )
     {
-        $cash_management->registerAdjustment( $branch, $loggedinuser, $cash_adjustment, $description, $reason );
-        $manageaction = 'journal';
-
-        # redirect to self to avoid form submission on refresh
-        print $query->redirect("/cgi-bin/koha/circ/managecashregister.pl");
-    } else {
+        $booking_done = 1;
+        $booking_error =
+            $cash_management->registerAdjustment( $branch, $loggedinuser, $cash_adjustment, $description, $reason );
+    }
+    if ( $booking_error || !$booking_done ) {
         $manageaction = 'adjust';
         $template->param(
             reason          => $reason,
             description     => $description,
-            cash_adjustment => $cash_adjustment
+            cash_adjustment => $cash_adjustment,
+            booking_error   => $booking_error
         );
+    } else {
+        $manageaction = 'journal';
+
+        # redirect to self to avoid form submission on refresh
+        print $query->redirect("/cgi-bin/koha/circ/managecashregister.pl");
     }
 } elsif ( $op eq 'dayview' ) {
     my $finestype = $query->param('finestype');

@@ -132,6 +132,9 @@
                     ><i class="fa fa-balance-scale"></i> Fines overviews</a
                 >
             </div>
+            [% IF booking_error == 'OBSOLETE_REASON' %]
+                <div class="alert alert-warning">The selected reason is no longer valid and cannot be used for new bookings. Please select another reason.</div>
+            [% END %]
             [% IF manageaction == 'payout' %]
                 <h2>Cash payment</h2>
                 <form name="payoutcashregister" id="payoutcashregister" action="/cgi-bin/koha/circ/managecashregister.pl" method="post">
