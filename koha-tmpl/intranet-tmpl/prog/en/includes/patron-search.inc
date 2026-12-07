@@ -82,6 +82,8 @@
                                         [% IF (ill_patronclass_lmsc == 'ILL_library' && nothing_selected) %]
                                             <option value="[% category.categorycode | html %]" selected>[% category.description | html %]</option>
                                             [% nothing_selected = 0 %]
+                                        [% ELSIF ( category.categorycode == categorycode_filter ) %]
+                                            <option value="[% category.categorycode | html %]" selected="selected">[% category.description | html %]</option>
                                         [% ELSE %]
                                             <option value="[% category.categorycode | html %]">[% category.description | html %]</option>
                                         [% END %]
