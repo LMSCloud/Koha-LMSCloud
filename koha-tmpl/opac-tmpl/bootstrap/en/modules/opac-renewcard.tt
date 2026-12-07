@@ -110,7 +110,7 @@
                                         <fieldset class="action">
                                             <input type="checkbox" name="enrolment_fee_accepted" id="enrolment_fee_accepted" value="1" oninput="actualizeSubmitButton(document.mainform.submit_renew_card)" />
                                             [% IF ( opacRenewCardConfirmationText ) %]
-                                                [% opacRenewCardConfirmationText | html %]
+                                                [% opacRenewCardConfirmationText | $raw %]
                                             [% ELSE %]
                                                 I agree that the fee quoted above for the renewal of the library card is charged to my account.
                                             [% END # /IF opacRenewCardConfirmationText %]
