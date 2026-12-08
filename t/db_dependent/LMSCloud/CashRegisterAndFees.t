@@ -19,8 +19,9 @@
 
 use Modern::Perl;
 
-use Test::More tests => 7;
+use Test::More tests => 8;
 use Test::NoWarnings;
+use Test::Exception;
 
 use File::Slurp qw( read_file );
 use File::Temp  qw( tempdir );
@@ -473,6 +474,128 @@ subtest 'The SEPA batch renews, pays through the cash register and writes the di
         Koha::Notice::Messages->search( { borrowernumber => $patron->borrowernumber, letter_code => 'SEPA_TEST' } )
         ->next;
     like( $notice ? $notice->content : q{}, qr/Lastschrift -?12\.5/, 'The SEPA notice is queued with the payment' );
+
+    $schema->storage->txn_rollback;
+};
+
+subtest 'Voiding a payment pays it back through the cash register' => sub {
+    plan tests => 19;
+
+    $schema->storage->txn_begin;
+
+    my $library = $builder->build_object( { class => 'Koha::Libraries', value => { mobilebranch => undef } } );
+    my $manager =
+        $builder->build_object( { class => 'Koha::Patrons', value => { branchcode => $library->branchcode } } );
+    my $patron =
+        $builder->build_object( { class => 'Koha::Patrons', value => { branchcode => $library->branchcode } } );
+
+    t::lib::Mocks::mock_preference( 'ActivateCashRegisterTransactionsOnly', 1 );
+    t::lib::Mocks::mock_preference( 'PermitConcurrentCashRegisterUsers',    0 );
+    t::lib::Mocks::mock_preference( 'RequirePaymentType',                   0 );
+    t::lib::Mocks::mock_preference( 'UseCashRegisters',                     0 );
+    t::lib::Mocks::mock_userenv( { patron => $manager, branchcode => $library->branchcode } );
+
+    my $register = C4::CashRegisterManagement->new( $library->branchcode, $manager->borrowernumber )->saveCashRegister(
+        { name => 'Void register ' . $patron->borrowernumber, branchcode => $library->branchcode },
+        $manager->borrowernumber
+    );
+
+    # The manager list is read on construction, so build it after the register exists
+    my $cash_management = C4::CashRegisterManagement->new( $library->branchcode, $manager->borrowernumber );
+    ok( $cash_management->openCashRegister( $register->id, $manager->borrowernumber ), 'The register is opened' );
+
+    my $account = $patron->account;
+    my $pay_fee = sub {
+        my ($payment_type) = @_;
+        my $fee = $account->add_debit(
+            { amount => 5, type => 'MANUAL', interface => 'intranet', library_id => $library->branchcode } );
+        my $payment = $account->pay(
+            {
+                amount       => 5,
+                payment_type => $payment_type,
+                library_id   => $library->branchcode,
+                lines        => [$fee],
+                interface    => 'intranet',
+            }
+        );
+        return ( $fee, Koha::Account::Lines->find( $payment->{payment_id} ) );
+    };
+    my $bookings = sub {
+        my ($accountlines_id) = @_;
+        return $schema->resultset('CashRegisterAccount')->search( { accountlines_id => $accountlines_id } );
+    };
+    my $params = {
+        branch    => $library->branchcode,
+        staff_id  => $manager->borrowernumber,
+        interface => 'intranet',
+        note      => 'Paid by mistake',
+    };
+
+    my ( $fee, $payment ) = $pay_fee->('CASH');
+    is(
+        $bookings->( $payment->id )->search( { action => 'PAYMENT' } )->count, 1,
+        'The cash payment is in the register'
+    );
+
+    my $payout = $cash_management->reversePayment( $payment, $params );
+    $payment->discard_changes;
+    $fee->discard_changes;
+    is( $payment->status,            'VOID',   'The payment is void' );
+    is( $fee->amountoutstanding + 0, 5,        'The fee is outstanding again' );
+    is( $account->balance + 0,       5,        'The patron owes the fee again' );
+    is( $payout->debit_type_code,    'PAYOUT', 'The amount is paid out to the patron' );
+    is( $payout->amount + 0,         5,        'The payout has the payment amount' );
+    is( $payout->payment_type,       'CASH',   'The payout has the payment type of the payment' );
+
+    my $booking = $bookings->( $payout->id )->next;
+    is( $booking && $booking->action,             'CREDIT_PAYOUT', 'The payout is booked in the register' );
+    is( $booking && $booking->booking_amount + 0, -5,              'The booking takes the amount out of the register' );
+
+    my ($overview) = $cash_management->getFinesOverview(
+        { branchcode => $library->branchcode, from => dt_from_string->ymd, type => 'finesoverview' } );
+    is( abs( $overview->{sum}->{reversed}->{amount} ), 5, 'The fines overview counts the payment as reversed' );
+
+    ( $fee, $payment ) = $pay_fee->('CARD');
+    is( $bookings->( $payment->id )->count, 0, 'The card payment is not in the register' );
+
+    $payout = $cash_management->reversePayment( $payment, $params );
+    $fee->discard_changes;
+    is( $fee->amountoutstanding + 0,       5,      'The card payment is voided too' );
+    is( $payout->payment_type,             'CARD', 'Its payout keeps the card payment type' );
+    is( $bookings->( $payout->id )->count, 0,      'A payment that was not in the register takes nothing out of it' );
+
+    t::lib::Mocks::mock_preference( 'UseCashRegisters', 1 );
+    my $koha_register = $builder->build_object(
+        { class => 'Koha::Cash::Registers', value => { branch => $library->branchcode, archived => 0 } } );
+    $fee = $account->add_debit(
+        { amount => 5, type => 'MANUAL', interface => 'intranet', library_id => $library->branchcode } );
+    $payment = Koha::Account::Lines->find(
+        $account->pay(
+            {
+                amount        => 5,
+                payment_type  => 'CASH',
+                cash_register => $koha_register->id,
+                library_id    => $library->branchcode,
+                lines         => [$fee],
+                interface     => 'intranet',
+            }
+        )->{payment_id}
+    );
+    $payout = $cash_management->reversePayment( $payment, $params );
+    is(
+        $payout->register_id, $koha_register->id,
+        'With UseCashRegisters the payout goes to the register of the payment'
+    );
+    t::lib::Mocks::mock_preference( 'UseCashRegisters', 0 );
+
+    ( $fee, $payment ) = $pay_fee->('CASH');
+    $cash_management->closeCashRegister( $register->id, $manager->borrowernumber );
+    throws_ok { $cash_management->reversePayment( $payment, $params ) } 'Koha::Exceptions::Account::RegisterRequired',
+        'A cash payment cannot be reversed without an open register';
+    $payment->discard_changes;
+    $fee->discard_changes;
+    isnt( $payment->status // q{}, 'VOID', 'The payment is not voided then' );
+    is( $fee->amountoutstanding + 0, 0, 'The fee stays paid' );
 
     $schema->storage->txn_rollback;
 };
