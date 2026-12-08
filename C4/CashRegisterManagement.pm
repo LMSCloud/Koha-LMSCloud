@@ -29,6 +29,9 @@ use Koha::CashRegister::CashRegisterAccounts;
 use Koha::CashRegister::CashRegisterAccount;
 use Koha::Account::CreditTypes;
 use Koha::Account::DebitTypes;
+use Koha::Account::Line;
+use Koha::Account::Offset;
+use Koha::Database;
 use DateTime;
 use Koha::DateUtils qw( dt_from_string output_pref );
 use Koha::Acquisition::Currencies;
@@ -409,6 +412,83 @@ sub registerReversePayment {
     }
 
     return 0;
+}
+
+=head2 reversePayment
+
+  my $payout = $cash_management->reversePayment( $payment, $params );
+
+Voids a patron payment and pays the amount back to the patron: the void debit is
+refunded and the refund is paid out. These are the account lines that the fines
+overview counts as a reversed payment.
+
+The payout is booked to the opened cash register only if the payment was booked to a
+cash register, so a payment that never went through the register (e.g. by card) takes
+no money out of it. The payout gets the payment type of the payment.
+
+$params needs branch, staff_id and interface; note and cash_register are optional.
+cash_register (UseCashRegisters) defaults to the register of the payment.
+
+Returns the payout account line.
+
+=cut
+
+sub reversePayment {
+    my ( $self, $payment, $params ) = @_;
+
+    my $booked_on_register =
+        Koha::CashRegister::CashRegisterAccounts->search( { accountlines_id => $payment->id, action => 'PAYMENT' } )
+        ->count;
+
+    my $payout;
+    Koha::Database->new->schema->txn_do(
+        sub {
+            my $void = $payment->void(
+                {
+                    branch    => $params->{branch},
+                    staff_id  => $params->{staff_id},
+                    interface => $params->{interface},
+                    note      => $params->{note},
+                }
+            );
+            my $amount = $void->amount;
+
+            # Koha::Account::Line->reduce refuses void debits, so the refund is linked here
+            my $refund = Koha::Account::Line->new(
+                {
+                    date              => \'NOW()',
+                    amount            => 0 - $amount,
+                    credit_type_code  => 'REFUND',
+                    status            => 'ADDED',
+                    amountoutstanding => 0 - $amount,
+                    manager_id        => $params->{staff_id},
+                    borrowernumber    => $payment->borrowernumber,
+                    interface         => $params->{interface},
+                    branchcode        => $params->{branch},
+                    note              => $params->{note},
+                }
+            )->store;
+            Koha::Account::Offset->new( { credit_id => $refund->id, type => 'CREATE', amount => 0 - $amount } )->store;
+            Koha::Account::Offset->new(
+                { credit_id => $refund->id, debit_id => $void->id, type => 'APPLY', amount => 0 } )->store;
+            $void->status('REFUNDED')->store;
+
+            $payout = $refund->payout(
+                {
+                    payout_type   => $payment->payment_type // 'CASH',
+                    branch        => $params->{branch},
+                    staff_id      => $params->{staff_id},
+                    interface     => $params->{interface},
+                    cash_register => $params->{cash_register} // $payment->register_id,
+                    amount        => $amount,
+                    note          => $params->{note},
+                    noCashReg     => $booked_on_register ? 0 : 1,
+                }
+            );
+        }
+    );
+
+    return $payout;
 }
 
 =head2 registerCreditPayout

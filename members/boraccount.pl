@@ -79,14 +79,20 @@ if ( $op eq 'cud-void' ) {
     my $payment_id = scalar $input->param('accountlines_id');
     my $payment    = Koha::Account::Lines->find($payment_id);
     my $note       = scalar $input->param('void_note');
-    $payment->void(
-        {
-            branch    => $library_id,
-            staff_id  => $logged_in_user->id,
-            interface => 'intranet',
-            note      => $note
-        }
-    );
+    my $params     = {
+        branch    => $library_id,
+        staff_id  => $logged_in_user->id,
+        interface => 'intranet',
+        note      => $note
+    };
+
+    # LMSCloud: a voided payment is paid back to the patron and booked in the cash register
+    if ( $payment->credit_type_code eq 'PAYMENT' ) {
+        C4::CashRegisterManagement->new( $library_id, $logged_in_user->id )
+            ->reversePayment( $payment, { %$params, cash_register => $registerid } );
+    } else {
+        $payment->void($params);
+    }
 }
 
 if ( $op eq 'cud-payout' ) {
