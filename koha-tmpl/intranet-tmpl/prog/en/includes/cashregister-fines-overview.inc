@@ -738,7 +738,12 @@
                 "columnDefs": [
                     { "sortable": true, "searchable": false, 'targets': ["_all"] },
                     { "targets": [ 1 ], "sorting": [ "desc","asc" ], "type": "natural"  },
-                    { "visible": false, "targets": [[% groupcol | html %],6] }
+                    { "visible": false, "targets": [[% groupcol | html %],6] },
+                    // Rows sorted by another column stay grouped: ties are ordered by the group column
+                    ...[0, 1, 2, 3, 4, 5, 6].map(col => ({
+                        "targets": col,
+                        "orderData": col === [% groupcol | html %] ? [col] : [col, [% groupcol | html %]],
+                    })),
                 ],[% IF (! printview) %]
                 "buttons": {
                     extend: 'collection',
