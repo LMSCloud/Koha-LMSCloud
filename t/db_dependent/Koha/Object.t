@@ -182,7 +182,7 @@ subtest 'discard_changes() tests' => sub {
 
 subtest 'TO_JSON tests' => sub {
 
-    plan tests => 9;
+    plan tests => 10;
 
     $schema->storage->txn_begin;
 
@@ -232,6 +232,31 @@ subtest 'TO_JSON tests' => sub {
         /xms;
     like( $updated_on, $rfc3999_regex, "Date-time $updated_on formatted correctly" );
     like( $lastseen,   $rfc3999_regex, "Date-time $lastseen formatted correctly" );
+
+    subtest 'Invalid stored dates are emitted as null' => sub {
+
+        plan tests => 4;
+
+        my $patron = $builder->build_object(
+            { class => 'Koha::Patrons', value => { dateofbirth => '1980-05-17', dateenrolled => '2020-01-02' } } );
+
+        is( $patron->TO_JSON->{dateofbirth}, '1980-05-17', 'A valid date is passed through' );
+
+        # Legacy data imported under a lax sql_mode can hold such values
+        my $dbh = $schema->storage->dbh;
+        my ($sql_mode) = $dbh->selectrow_array('SELECT @@SESSION.sql_mode');
+        $dbh->do(q{SET SESSION sql_mode = ''});
+        $dbh->do(
+            q{UPDATE borrowers SET dateofbirth = '1970-00-00', dateenrolled = '0000-00-00', lastseen = '2020-00-10 10:00:00' WHERE borrowernumber = ?},
+            undef, $patron->borrowernumber
+        );
+        $dbh->do( q{SET SESSION sql_mode = ?}, undef, $sql_mode );
+
+        my $json = Koha::Patrons->find( $patron->borrowernumber )->TO_JSON;
+        is( $json->{dateofbirth},  undef, 'A date with month 00 is emitted as null' );
+        is( $json->{dateenrolled}, undef, 'A zero date is emitted as null' );
+        is( $json->{lastseen},     undef, 'A datetime with month 00 is emitted as null' );
+    };
 
     # Test JSON doesn't receive strings
     my $order = $builder->build_object( { class => 'Koha::Acquisition::Orders' } );

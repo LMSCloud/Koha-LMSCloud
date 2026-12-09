@@ -122,6 +122,9 @@
                                     [% IF field == "email_match" %]
                                         <li>Emails do not match! <a href="#borrower_repeat_email">confirm email address</a></li>
                                     [% END %]
+                                    [% IF field == "ERROR_dateofbirth" %]
+                                        <li>Personal information: <a href="#borrower_dateofbirth">date of birth</a> is not a valid date.</li>
+                                    [% END %]
                                     [% IF field == "ERROR_age_limitations" %]
                                         <li>Patron's age is incorrect for their category.</li>
                                     [% END %]

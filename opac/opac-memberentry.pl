@@ -551,6 +551,18 @@ sub CheckForInvalidFields {
         }
     }
     if ( $borrower->{'dateofbirth'} ) {
+
+        # Store the date of birth as ISO. Anything else (a zero date, or the
+        # dateformat string sent when the date picker did not run) is turned
+        # into '0000-00-00' by MariaDB without strict mode, and that value
+        # breaks every API response that includes the patron.
+        my $dob = eval { dt_from_string( $borrower->{'dateofbirth'}, undef, 'floating' ) };
+        unless ($dob) {
+            push @invalidFields, 'ERROR_dateofbirth';
+            return \@invalidFields;    # No age to check without a date
+        }
+        $borrower->{'dateofbirth'} = $dob->ymd;
+
         eval {
             my $patron           = Koha::Patron->new( { dateofbirth => $borrower->{'dateofbirth'} } );
             my $age              = $patron->get_age;

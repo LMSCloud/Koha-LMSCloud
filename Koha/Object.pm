@@ -478,6 +478,16 @@ sub TO_JSON {
                     ? Koha::DateTime::Format::RFC3339->format_datetime($dt)
                     : undef;
             }
+        } elsif ( $columns_info->{$col}->{data_type} eq 'date' ) {
+            if ( $unblessed->{$col} ) {
+
+                # Same for date columns: a zero date or a month/day of '00'
+                # (e.g. '0000-00-00' or '1970-00-00' in dateofbirth, left by
+                # data imports under a lax sql_mode) fails the OpenAPI 'date'
+                # format with "Month out of range" and 500s the whole request.
+                my $dt = eval { DateTime::Format::MySQL->parse_date( $unblessed->{$col} ) };
+                $unblessed->{$col} = $dt ? $dt->ymd : undef;
+            }
         }
     }
     return $unblessed;
