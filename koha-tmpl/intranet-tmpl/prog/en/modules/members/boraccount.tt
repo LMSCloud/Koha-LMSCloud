@@ -722,9 +722,10 @@
                 $('#edited_note').val(note);
             });
 
-            $(".receipt-email-action").on("click", function(e){
+            // Delegated: DataTables keeps the rows of other pages out of the DOM
+            $("#table_account_fines").on("click", ".receipt-email-action", function (e) {
                 e.preventDefault();
-                return $(this).siblings('form').submit();
+                $(this).siblings("form").submit();
             });
         });
     </script>
