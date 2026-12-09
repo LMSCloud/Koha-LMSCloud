@@ -5,7 +5,7 @@
 
 use Modern::Perl;
 use Test::NoWarnings;
-use Test::More tests => 24;
+use Test::More tests => 25;
 use Test::Warn;
 
 use DateTime;
@@ -1143,8 +1143,8 @@ subtest do_checkout_with_noblock => sub {
     );
 };
 
-subtest do_checkout_with_noblock_due_date_not_in_future => sub {
-    plan tests => 4;
+subtest do_checkout_with_noblock_due_date_too_early => sub {
+    plan tests => 6;
 
     my $library = $builder->build_object( { class => 'Koha::Libraries' } );
     my $patron  = $builder->build_object(
@@ -1168,7 +1168,11 @@ subtest do_checkout_with_noblock_due_date_not_in_future => sub {
 
     for my $case (
         [ 'transaction time', dt_from_string->strftime('%Y%m%d    %H%M%S') ],
-        [ 'past date',        '20200101    120000' ],
+        [
+            'later today, device clock ahead',
+            dt_from_string->set( hour => 23, minute => 59, second => 59 )->strftime('%Y%m%d    %H%M%S')
+        ],
+        [ 'past date', '20200101    120000' ],
         )
     {
         my ( $label, $no_block_due_date ) = @$case;
@@ -1186,6 +1190,48 @@ subtest do_checkout_with_noblock_due_date_not_in_future => sub {
         );
         $checkout->delete;
     }
+};
+
+subtest no_block_due_date_margin => sub {
+    plan tests => 18;
+
+    my $in        = sub { dt_from_string->add( minutes => $_[0] ) };
+    my $past      = dt_from_string->subtract( minutes => 1 );
+    my $is_usable = \&C4::SIP::ILS::Transaction::Checkout::_no_block_due_date_is_usable;
+
+    t::lib::Mocks::mock_config( 'sip_no_block_due_date_margin', undef );
+    is( $is_usable->( $in->(60) ),        0, 'Default: an hour ahead (clock or time zone off) is not used' );
+    is( $is_usable->( $in->( 23 * 60 ) ), 0, 'Default: 23 hours ahead is not used' );
+    is( $is_usable->( $in->( 25 * 60 ) ), 1, 'Default: 25 hours ahead is used' );
+    is( $is_usable->($past),              0, 'Default: a past date is not used' );
+
+    t::lib::Mocks::mock_config( 'sip_no_block_due_date_margin', 3 );
+    is( $is_usable->( $in->( 71 * 60 ) ), 0, '3 (days): 71 hours ahead is not used' );
+    is( $is_usable->( $in->( 73 * 60 ) ), 1, '3 (days): 73 hours ahead is used' );
+
+    t::lib::Mocks::mock_config( 'sip_no_block_due_date_margin', '2d' );
+    is( $is_usable->( $in->( 47 * 60 ) ), 0, '2d: 47 hours ahead is not used' );
+    is( $is_usable->( $in->( 49 * 60 ) ), 1, '2d: 49 hours ahead is used' );
+
+    t::lib::Mocks::mock_config( 'sip_no_block_due_date_margin', '12h' );
+    is( $is_usable->( $in->( 11 * 60 ) ), 0, '12h: 11 hours ahead is not used' );
+    is( $is_usable->( $in->( 13 * 60 ) ), 1, '12h: 13 hours ahead is used' );
+
+    t::lib::Mocks::mock_config( 'sip_no_block_due_date_margin', ' 5M ' );
+    is( $is_usable->( $in->(4) ), 0, '5m (upper case, spaces): 4 minutes ahead is not used' );
+    is( $is_usable->( $in->(6) ), 1, '5m (upper case, spaces): 6 minutes ahead is used' );
+
+    t::lib::Mocks::mock_config( 'sip_no_block_due_date_margin', 0 );
+    is( $is_usable->( $in->(1) ), 1, '0: a minute ahead is used' );
+    is( $is_usable->($past),      0, '0: a past date is not used' );
+
+    t::lib::Mocks::mock_config( 'sip_no_block_due_date_margin', '-1' );
+    is( $is_usable->( $in->(1) ), 1, '-1: a minute ahead is used' );
+    is( $is_usable->($past),      0, '-1: a past date is not used' );
+
+    t::lib::Mocks::mock_config( 'sip_no_block_due_date_margin', '5 weeks' );
+    is( $is_usable->( $in->( 23 * 60 ) ), 0, 'Invalid value: falls back to the default, 23 hours ahead is not used' );
+    is( $is_usable->( $in->( 25 * 60 ) ), 1, 'Invalid value: falls back to the default, 25 hours ahead is used' );
 };
 
 subtest do_checkout_with_holds => sub {

@@ -176,9 +176,9 @@ sub do_checkout {
 
     if ($no_block_due_date) {
 
-        # A due date that is not in the future is ignored,
-        # so the due date is calculated from the circulation rules
-        undef $no_block_due_date if DateTime->compare( $no_block_due_date, dt_from_string ) <= 0;
+        # A due date the device sends too early is ignored, so the due date is
+        # calculated from the circulation rules (some devices send the transaction time)
+        undef $no_block_due_date unless _no_block_due_date_is_usable($no_block_due_date);
         $overridden_duedate = $no_block_due_date;
         my ( $msg, $checkout ) = ProcessOfflineIssue(
             {
@@ -213,6 +213,27 @@ sub do_checkout {
 
     $self->ok(1);
     return $self;
+}
+
+# The due date of a no-block checkout is used only if it lies at least the margin
+# sip_no_block_due_date_margin (koha-conf.xml) after now: a number with the unit
+# m (minutes), h (hours) or d (days, also without a unit); default 1d, so a device
+# clock that is hours off cannot pass it around midnight. With 0 or less, any due
+# date in the future is used. A past due date is never used.
+my %margin_unit_minutes = ( m => 1, h => 60, d => 24 * 60 );
+
+sub _no_block_due_date_is_usable {
+    my ($due_date) = @_;
+
+    my $now = dt_from_string;
+    return 0 if DateTime->compare( $due_date, $now ) <= 0;
+
+    my $margin = C4::Context->config('sip_no_block_due_date_margin') // '';
+    my ( $amount, $unit ) = $margin =~ /^\s*(-?\d+)\s*([mhd]?)\s*$/i ? ( $1, lc $2 ) : ( 1, 'd' );
+    return 1 if $amount <= 0;
+
+    my $earliest = $now->clone->add( minutes => $amount * $margin_unit_minutes{ $unit || 'd' } );
+    return DateTime->compare( $due_date, $earliest ) >= 0 ? 1 : 0;
 }
 
 sub _can_we_issue {

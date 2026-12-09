@@ -316,6 +316,13 @@ __END_SRU_PUBLICSERVER__
  <report_sql_max_statement_time_seconds>5</report_sql_max_statement_time_seconds>
  -->
 
+ <!-- SIP no-block checkouts: the due date a device sends is used only if it lies at least this margin after the checkout.
+      A number with m (minutes), h (hours) or d (days, also without a unit); default 1d; 0 or less: any due date in the future.
+      Some devices send their transaction time there. -->
+ <!--
+ <sip_no_block_due_date_margin>1d</sip_no_block_due_date_margin>
+ -->
+
  <!-- Accessible directory from the staff interface, uncomment the following line and define a valid path to let the intranet user access it-->
  <!--
  <access_dirs>
