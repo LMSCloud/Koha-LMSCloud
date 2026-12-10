@@ -180,14 +180,6 @@ sub simpleSearch {
     my $url = $self->{'helimaAPIBaseURL'};
 
     if ($searchtype) {
-        if (
-            !$self->{'searchAllCollections'}
-            && ( !exists( $self->{'searchCollections'}->{$searchtype} )
-                || $self->{'searchCollections'}->{$searchtype} == 0 )
-            )
-        {
-            return;
-        }
         $url .= '/search/?q=' . uri_escape_utf8($searchtext);
         $url .= '&offer_id=' . uri_escape_utf8($searchtype);
         $url .= '&limit=' . uri_escape_utf8($maxcount);
@@ -217,16 +209,25 @@ sub simpleSearch {
 
         # print Dumper($data);
         if ($searchtype) {
-            $data                = $self->sanitizeResultStructureResultList( $data, $withAuth, $offset, $patronFsk );
-            $data->{searchType}  = 'singleOffer';
-            $data->{searchOffer} = $searchtype;
+            $data = $self->sanitizeResultStructureResultList( $data, $withAuth, $offset, $patronFsk );
+
+            # The collection filter of HeLiMaSearchCollections lists names, but a
+            # single offer is requested by its ID: check both once the name is known.
+            if ( $self->isCollectionAllowed( $data->{id} // $searchtype, $data->{name} ) ) {
+                $data->{searchType}  = 'singleOffer';
+                $data->{searchOffer} = $searchtype;
+            } else {
+                $data = undef;
+            }
         } else {
             $data = $self->sanitizeResultStructureOffers($data);
             $data->{searchType} = 'offerList';
         }
 
-        $data->{search}    = $searchtext;
-        $data->{searchUrl} = $url;
+        if ($data) {
+            $data->{search}    = $searchtext;
+            $data->{searchUrl} = $url;
+        }
 
         $result = $data;
     }
@@ -237,6 +238,68 @@ sub simpleSearch {
     }
 
     return $result;
+}
+
+=head2 isCollectionAllowed
+
+$helimaService->isCollectionAllowed( $id, $name );
+
+Return true if the offer with the given ID or name may be shown: always when
+HeLiMaSearchCollections is empty, otherwise if the preference lists its name or its ID.
+
+=cut
+
+sub isCollectionAllowed {
+    my ( $self, $id, $name ) = @_;
+
+    return 1 if ( $self->{'searchAllCollections'} );
+
+    for my $key ( $name, $id ) {
+        next unless ( defined($key) && length($key) );
+        return 1 if ( $self->{'searchCollections'}->{$key} );
+    }
+
+    return 0;
+}
+
+=head2 isValidID
+
+$helimaService->isValidID( $id );
+
+Return true if an offer ID from the HeLiMa API consists only of letters, digits,
+underscores and hyphens. The OPAC puts the ID into links and data attributes.
+
+=cut
+
+sub isValidID {
+    my ( $self, $id ) = @_;
+
+    return ( defined($id) && !ref($id) && $id =~ /^[A-Za-z0-9_-]+\z/ ) ? 1 : 0;
+}
+
+=head2 safeURL
+
+my $url = $helimaService->safeURL( $url );
+
+Resolve a link or image URL from the HeLiMa API against the API base URL and return it
+only if it uses http or https. Any other URL (javascript:, data: and the like) gives undef.
+
+=cut
+
+sub safeURL {
+    my ( $self, $url ) = @_;
+
+    return unless ( defined($url) && !ref($url) );
+
+    $url =~ s/^\s+//;
+    $url =~ s/\s+$//;
+    # The API marks entries without a link with '#'
+    return if ( !length($url) || $url =~ /^#/ );
+
+    my $uri = URI->new_abs( $url, $self->{'helimaAPIBaseURL'} );
+    return unless ( $uri->scheme && $uri->scheme =~ /^https?\z/i );
+
+    return $uri->as_string;
 }
 
 sub scrubData {
@@ -288,18 +351,13 @@ sub sanitizeResultStructureOffers {
                         && $offer->{name}
                         && exists( $offer->{id} )
                         && $offer->{id}
-                        && (
-                            $self->{'searchAllCollections'}
-                            || ( exists( $self->{'searchCollections'}->{ $offer->{name} } )
-                                && $self->{'searchCollections'}->{ $offer->{name} } == 1 )
-                        )
+                        && $self->isValidID( $offer->{id} )
+                        && $self->isCollectionAllowed( $offer->{id}, $offer->{name} )
                         )
                     {
                         my $collection = {};
                         $result->{resultCollections}++;
-                        my $image = $offer->{image_url};
-                        $image = URI->new_abs( $image, $self->{'helimaAPIBaseURL'} )->as_string
-                            if ( $image =~ m#^\s*/# );
+                        my $image = $self->safeURL( $offer->{image_url} );
                         push @{ $result->{collections} },
                             {
                             name        => $offer->{name},        id    => $offer->{id}, hits => $offer->{matches} + 0,
@@ -337,11 +395,9 @@ sub sanitizeResultStructureResultList {
             my $results = $data->{results}->[0];
 
             $result->{name}        = $results->{offer_name};
-            $result->{id}          = $results->{offer_id};
+            $result->{id}          = $self->isValidID( $results->{offer_id} ) ? $results->{offer_id} : undef;
             $result->{description} = $results->{description};
-            my $image = $results->{offer_image_url};
-            $image = URI->new_abs( $image, $self->{'helimaAPIBaseURL'} )->as_string if ( $image =~ m#^\s*/# );
-            $result->{image} = $image;
+            $result->{image}       = $self->safeURL( $results->{offer_image_url} );
 
             foreach my $lesson ( @{ $results->{lessons} } ) {
                 my $hit = {};
@@ -352,8 +408,8 @@ sub sanitizeResultStructureResultList {
                         )
                     {
                         if ( exists( $lesson->{$key} ) && !ref( $lesson->{$key} ) ) {
-                            if ( $key =~ /^image_url|url$/ && $lesson->{$key} && $lesson->{$key} =~ m#^\s*/# ) {
-                                $hit->{$key} = URI->new_abs( $lesson->{$key}, $self->{'helimaAPIBaseURL'} )->as_string;
+                            if ( $key eq 'image_url' || $key eq 'url' ) {
+                                $hit->{$key} = $self->safeURL( $lesson->{$key} );
                             } else {
                                 $hit->{$key} = $lesson->{$key};
                             }

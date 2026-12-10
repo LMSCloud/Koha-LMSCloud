@@ -29,6 +29,23 @@ var durationHeLiMa = "Duration:";
 var suitableForHeLiMa = "suitable for ";
 var suitableForGradeHeLiMa = "suitable for grade ";
 
+// Values from the HeLiMa API are never trusted as markup or script:
+// offer IDs may only contain word characters and hyphens, links must be http(s).
+function helimaSafeID(id) {
+    id = String(id === undefined || id === null ? '' : id);
+    return /^[A-Za-z0-9_-]+$/.test(id) ? id : '';
+}
+function helimaSafeURL(url) {
+    return ( typeof url === 'string' && /^https?:\/\//i.test(url.trim()) ) ? url.trim() : '';
+}
+$(document).on('click', 'a[data-helima-offer]', function(e) {
+    e.preventDefault();
+    var facetID = helimaSafeID($(this).attr('data-helima-offer'));
+    if ( facetID ) {
+        getHeLiMaResult(facetID, parseInt($(this).attr('data-helima-offset'), 10) || 0);
+    }
+});
+
 function getHeLiMaFacet(query_desc,maxHitCount,licensorName,prevPageText,nextPageText,readMore,readLess,madeby,durationText,suitableForText,suitableForGradeText) {
     if (!origResultHeaderHeLiMa) {
         origResultHeaderHeLiMa = $('#numresults').html();
@@ -47,7 +64,7 @@ function getHeLiMaFacet(query_desc,maxHitCount,licensorName,prevPageText,nextPag
     url: "/cgi-bin/koha/opac-helima.pl",
         method: "POST",
         cache: false,
-        data: { 'search' : query_desc, 'maxcount' : 0 },
+        data: { 'search' : query_desc, 'maxcount' : 0, 'csrf_token' : $('meta[name="csrf-token"]').attr("content") },
         dataType: "json",
         success: function(data) {
             if ( data && data.result && data.result.collections && data.result.collections.length > 0 ) {
@@ -65,7 +82,7 @@ function getHeLiMaResult(facetID, offset) {
     url: "/cgi-bin/koha/opac-helima.pl",
         method: "POST",
         cache: false,
-        data: { 'search' : query_desc, 'maxcount' : maxHitCountHeLiMa, 'offset' : offset, 'collection' : facetID  },
+        data: { 'search' : query_desc, 'maxcount' : maxHitCountHeLiMa, 'offset' : offset, 'collection' : facetID, 'csrf_token' : $('meta[name="csrf-token"]').attr("content") },
         dataType: "json",
         success: function(data) {
             if ( data && data.result && data.result.hits && data.result.hits.length > 0 ) {
@@ -86,13 +103,15 @@ function showHeLiMaFacetEntries(facetData,query) {
         var listElement = document.createElement("ul");
         var foundHits = 0;
         for (var i=0; i<facetData.length; i++) {
-            if ( facetData[i].id && facetData[i].name.length > 0 ) {
+            if ( helimaSafeID(facetData[i].id) && facetData[i].name && facetData[i].name.length > 0 ) {
                 var facetElement = document.createElement("li");
                 var spanElement  = document.createElement("span");
                 spanElement.setAttribute('class','facet-label');
                 var hrefElement  = document.createElement("a");
                 var facetElementName = facetData[i].name;
-                hrefElement.setAttribute('href','javascript:getHeLiMaResult("'+ facetData[i].id +'",0)');
+                hrefElement.setAttribute('href','#');
+                hrefElement.setAttribute('data-helima-offer',helimaSafeID(facetData[i].id));
+                hrefElement.setAttribute('data-helima-offset','0');
                 hrefElement.setAttribute('title',facetData[i].description ? facetData[i].description : facetData[i].name + " Angebot");
                 hrefElement.textContent = facetElementName;
                 spanElement.appendChild(hrefElement);
@@ -126,7 +145,7 @@ function showHeLiMaResult(facetID) {
     
     var with_image = false;
     for (var i=0; i<helimaData.results[facetID].hits.length;i++) {
-        if ( helimaData.results[facetID].hits[i].image_url ) {
+        if ( helimaSafeURL(helimaData.results[facetID].hits[i].image_url) ) {
             with_image = true;
         }
     }
@@ -146,14 +165,19 @@ function showHeLiMaResult(facetID) {
     } else {
         $('#encyclopediaheader').html('<div class="container-fluid"><div class="row"><div class="col-sm-6"><strong><span class="encyclopediasource"></span></strong></div>' + pagination + '</div></div>');
     }
-    var name = helimaData.results[facetID].name;
-    if ( helimaData.results[facetID].image && helimaData.results[facetID].image.length > 0 ) {
-        name = '<img src="' + encodeURI(helimaData.results[facetID].image) + '" style="height: 24px" title="' + name + '">&nbsp;' + name;
-    }
-    $('.encyclopediasource').html(name);
-    
-    $('.encyclopediaprovider').html(licensorNameHeLiMa);
-    $('.encyclopediasearchhitcount').html(' ' + helimaData.results[facetID].hitCount + ' ');
+    var name  = helimaData.results[facetID].name || '';
+    var image = helimaSafeURL(helimaData.results[facetID].image);
+    $('.encyclopediasource').each(function() {
+        $(this).empty();
+        if ( image ) {
+            $(this).append($('<img>').attr({ src: image, title: name }).css('height', '24px'));
+            $(this).append(document.createTextNode('\u00a0'));
+        }
+        $(this).append(document.createTextNode(name));
+    });
+
+    $('.encyclopediaprovider').text(licensorNameHeLiMa);
+    $('.encyclopediasearchhitcount').text(' ' + (parseInt(helimaData.results[facetID].hitCount, 10) || 0) + ' ');
     if ( $('.onlyAdditionalOfferFacets').length > 0 )
         $('#numresultsAdditionalOffers').html($('#encyclopedianumresults').html());
     else
@@ -173,6 +197,8 @@ function showHeLiMaResult(facetID) {
 
 function generateHeLiMaEntry(facetID,entryID,with_image) {
     var hit = helimaData.results[facetID].hits[entryID];
+    var hitURL   = helimaSafeURL(hit.url);
+    var hitImage = helimaSafeURL(hit.image_url);
     var rowElement = document.createElement("tr");
     var colElement = document.createElement("td");
 
@@ -182,21 +208,21 @@ function generateHeLiMaEntry(facetID,entryID,with_image) {
     if ( with_image ) {
         var divElement = document.createElement("div");
         divElement.setAttribute('class','coverimages');
-        if ( hit.image_url ) {
+        if ( hitImage ) {
             var linkElement;
-            if ( hit.url && hit.url.length > 0 && hit.url != '#' ) {
+            if ( hitURL ) {
                 linkElement = document.createElement("a");
                 linkElement.setAttribute('class','p1');
                 linkElement.setAttribute('target',targetLinkHeLiMa);
-                linkElement.setAttribute('href',hit.url);
+                linkElement.setAttribute('href',hitURL);
                 linkElement.setAttribute('alt',hit.title);
                 linkElement.setAttribute('title',hit.title);
             }
         
             var imageElement = document.createElement("img");
             imageElement.setAttribute('width','170');
-            imageElement.setAttribute('src',hit.image_url);
-            if ( hit.url ) {    
+            imageElement.setAttribute('src',hitImage);
+            if ( linkElement ) {
                 linkElement.appendChild(imageElement);
                 divElement.appendChild(linkElement);
             } else {
@@ -211,11 +237,11 @@ function generateHeLiMaEntry(facetID,entryID,with_image) {
         colElement.setAttribute('class','bibliocol');
     }
     
-    if ( hit.url && hit.url.length > 0 && hit.url != '#' ) {
+    if ( hitURL ) {
         var txtElement = document.createElement("a");
         txtElement.setAttribute('class','title external-offer-link');
         txtElement.setAttribute('target',targetLinkHeLiMa);
-        txtElement.setAttribute('href',hit.url);
+        txtElement.setAttribute('href',hitURL);
         txtElement.textContent = hit.title;
         colElement.appendChild(txtElement);
     } else {
@@ -301,7 +327,8 @@ function generateHeLiMaEntry(facetID,entryID,with_image) {
 
 function getHeLiMaPagination(facetID, maxHitCount) {
     var paginationText = '';
-    if ( helimaData.facets[facetID].hits <= maxHitCount ) {
+    var safeFacetID = helimaSafeID(facetID);
+    if ( !safeFacetID || helimaData.facets[facetID].hits <= maxHitCount ) {
         return paginationText;
     }
     paginationText = '<div class="col-sm-6"><div id="top-pages" class="right-align"><nav class="pagination pagination-sm noprint"><ul class="pagination">';
@@ -320,30 +347,30 @@ function getHeLiMaPagination(facetID, maxHitCount) {
     var prev_page_offset = offset - results_per_page;
     var next_page_offset = offset + results_per_page;
     if ( prev_page_offset > 0 && last_page > 2 ) {
-        paginationText += '<li class="page-item"><a href="javascript:getHeLiMaResult(' + facetID + ',' + prev_page_offset + ')" class="page-link">' + prevPageTextHeLiMa + '</a></li>';
+        paginationText += '<li class="page-item"><a href="#" data-helima-offer="' + safeFacetID + '" data-helima-offset="' + prev_page_offset + '" class="page-link">' + prevPageTextHeLiMa + '</a></li>';
     }
     if ( current_page > 1 ) {
-        paginationText += '<li class="page-item"><a href="javascript:getHeLiMaResult(' + facetID + ',0)" class="page-link">1</a></li>';
+        paginationText += '<li class="page-item"><a href="#" data-helima-offer="' + safeFacetID + '" data-helima-offset="' + 0 + '" class="page-link">1</a></li>';
         if ( current_page > 2 ) {
             paginationText += '<li class="page-item"><a href="#" style="pointer-events: none;cursor: default;" class="page-link">...</a></li>';
         }
         if ( current_page > 2 && current_page == last_page ) {
-             paginationText += '<li class="page-item"><a href="javascript:getHeLiMaResult(' + facetID + ',' + prev_page_offset + ')" class="page-link">' + (last_page - 1) + '</a></li>';
+             paginationText += '<li class="page-item"><a href="#" data-helima-offer="' + safeFacetID + '" data-helima-offset="' + prev_page_offset + '" class="page-link">' + (last_page - 1) + '</a></li>';
         }
         paginationText += '<li class="page-item active"><a href="#" class="page-link">' + current_page + '</a></li>';
     }
     else {
         paginationText += '<li class="page-item active"><a href="#" class="page-link">' + current_page + '</a></li>';
         if ( last_page >= 2 ) {
-            paginationText += '<li class="page-item"><a href="javascript:getHeLiMaResult(' + facetID + ',' + results_per_page + ')" class="page-link">2</a></li>';
+            paginationText += '<li class="page-item"><a href="#" data-helima-offer="' + safeFacetID + '" data-helima-offset="' + results_per_page + '" class="page-link">2</a></li>';
         }
     }
     if ( ( ( current_page + 1 ) < last_page && current_page > 2 ) || ( last_page > 2 && current_page < 3 ) ) {
         paginationText += '<li class="page-item"><a href="#" style="pointer-events: none;cursor: default;" class="page-link">...</a></li>';
     }
     if ( last_page > 2 && current_page < last_page ) {
-        paginationText += '<li class="page-item"><a href="javascript:getHeLiMaResult(' + facetID + ',' + last_page_offset + ')" class="page-link">' + last_page + '</a></li>&nbsp;';
-        paginationText += '<li class="page-item"><a href="javascript:getHeLiMaResult(' + facetID + ',' + next_page_offset + ')" class="page-link">' + nextPageTextHeLiMa + '</a></li>';
+        paginationText += '<li class="page-item"><a href="#" data-helima-offer="' + safeFacetID + '" data-helima-offset="' + last_page_offset + '" class="page-link">' + last_page + '</a></li>&nbsp;';
+        paginationText += '<li class="page-item"><a href="#" data-helima-offer="' + safeFacetID + '" data-helima-offset="' + next_page_offset + '" class="page-link">' + nextPageTextHeLiMa + '</a></li>';
     }
     
     paginationText += '<ul></nav></div></div>';

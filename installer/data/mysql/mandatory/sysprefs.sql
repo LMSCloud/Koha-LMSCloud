@@ -375,7 +375,7 @@ INSERT INTO systempreferences ( `variable`, `value`, `options`, `explanation`, `
 ('HelimaLicensor','hessian',NULL,'Licensor/provider of the HeLiMa service.','Free'),
 ('HelimaNumSearchResults','20',NULL,'Maximum number of results per page displayed in the OPAC.','Integer'),
 ('HelimaSearchActive','0',NULL,'Activate the HeLiMa license manager search in OPAC.','YesNo'),
-('HeLiMaSearchCollections','',NULL,'Limit the HeLiMa search result to the following list of collections. Separate HeLiMa collection names by |. This parameter is optional.','Free'),
+('HeLiMaSearchCollections','',NULL,'Limit the HeLiMa search result to the following list of collections. Separate HeLiMa collection names or IDs by |. This parameter is optional.','Free'),
 ('hidelostitems','0',NULL,'If ON, disables display of"lost" items in OPAC.','YesNo'),
 ('HidePatronName','0',NULL,'If this is switched on, patron\'s cardnumber will be shown instead of their name on the holds and catalog screens','YesNo'),
 ('HidePersonalPatronDetailOnCirculation', '0', NULL, 'Hide patrons phone number, email address, street address and city in the circulation page','YesNo'),

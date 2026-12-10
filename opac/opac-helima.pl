@@ -35,20 +35,8 @@ if ( C4::Context->preference('HelimaSearchActive') ) {
     my $maxcount   = $query->param('maxcount');
     my $offset     = $query->param('offset');
     my $collection = $query->param('collection');
-    my $objectid   = $query->param('objectid');
 
     my $helimaService = C4::External::HeLiMa->new();
-
-    if ($objectid) {
-        my $url = $helimaService->getAuthLink( $userid, $collection, $objectid );
-
-        if ($url) {
-            print $query->redirect($url);
-        } else {
-            print $query->redirect("/cgi-bin/koha/errors/404.pl");
-        }
-        exit;
-    }
 
     $result = $helimaService->simpleSearch( $userid, $search, $collection, $maxcount, $offset );
 }

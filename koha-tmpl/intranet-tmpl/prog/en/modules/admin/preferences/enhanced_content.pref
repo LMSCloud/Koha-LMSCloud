@@ -158,7 +158,7 @@ Enhanced content:
         -
             - Limit the HeLiMa search result to the following list of collections.
             - pref: HeLiMaSearchCollections
-            - ". Separate HeLiMa collection names by |. This parameter is optional. If not provided, hits all collections licensed by the library will be displayed."
+            - ". Separate HeLiMa collection names or IDs by |. This parameter is optional. If not provided, hits all collections licensed by the library will be displayed."
 
     Google:
         -
