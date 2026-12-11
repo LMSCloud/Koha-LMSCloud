@@ -630,7 +630,10 @@ sub pickup_locations {
         my $pl_set = $biblio->pickup_locations( { patron => $patron } );
 
         my @response = ();
-        if ( C4::Context->preference('AllowHoldPolicyOverride') ) {
+
+        # LMSCloud: patrons cannot override the hold policy, so the public
+        # route offers only the pickup locations the rules allow
+        if ( C4::Context->preference('AllowHoldPolicyOverride') && !$c->stash('is_public') ) {
 
             my $libraries_rs = Koha::Libraries->search( { pickup_location => 1 } );
             my $libraries    = $c->objects->search($libraries_rs);
