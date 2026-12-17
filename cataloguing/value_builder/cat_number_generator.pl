@@ -45,17 +45,20 @@ my $builder = sub {
     my ($params) = @_;
     my $res = qq{
     <script>
-        function Click$params->{id}() {
-                var code = document.getElementById('$params->{id}');
+        function Click$params->{id}(ev) {
+                ev.preventDefault();
+                var code = document.getElementById(ev.data.id);
+                const csrf_token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
                 \$.ajax({
                     url: '/cgi-bin/koha/cataloguing/plugin_launcher.pl',
                     type: 'POST',
                     data: {
                         'plugin_name': 'cat_number_generator.pl',
                         'code'    : code.value,
+                        'csrf_token': csrf_token
                     },
                     success: function(data){
-                        var field = document.getElementById('$params->{id}');
+                        var field = document.getElementById(ev.data.id);
                         field.value = data;
                         return 1;
                     }

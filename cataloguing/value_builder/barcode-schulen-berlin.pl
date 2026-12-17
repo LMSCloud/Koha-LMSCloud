@@ -46,8 +46,10 @@ my $builder = sub {
     my ($params) = @_;
     my $res = qq{
     <script>
-        function Click$params->{id}() {
-                var code = document.getElementById('$params->{id}');
+        function Click$params->{id}(ev) {
+                ev.preventDefault();
+                var code = document.getElementById(ev.data.id);
+                const csrf_token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
                 var branch = \$("#subfield952a select").select2().val();
                 \$.ajax({
                     url: '/cgi-bin/koha/cataloguing/plugin_launcher.pl',
@@ -55,10 +57,11 @@ my $builder = sub {
                     data: {
                         'plugin_name': 'barcode-schulen-berlin.pl',
                         'code'    : code.value,
-                        'branch'  : branch
+                        'branch'  : branch,
+                        'csrf_token': csrf_token
                     },
                     success: function(data){
-                        var field = document.getElementById('$params->{id}');
+                        var field = document.getElementById(ev.data.id);
                         field.value = data;
                         return 1;
                     }
