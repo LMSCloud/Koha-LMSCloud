@@ -182,7 +182,12 @@ CREATE TABLE `acquisition_import` (
   `payload` longtext NOT NULL default '' COMMENT 'payload of message received from vendor (only if rec_type=="message")',
   `object_reference` int(11) default NULL COMMENT 'reference to base object (acquisition_import.id), e.g. the order item a invoice item refers to',
   PRIMARY KEY  (`id`),
-  KEY `object_item` (`vendor_id`(100), `object_type`(80), `object_number`(150), `rec_type`(80), `object_item_number`(150))
+  KEY `object_item` (`vendor_id`(100), `object_type`(80), `object_number`(150), `rec_type`(80), `object_item_number`(150)),
+  KEY `ai_object_number` (`object_number`(191)),
+  KEY `ai_object_reference` (`object_reference`),
+  KEY `ai_rec_type` (`rec_type`),
+  KEY `ai_object_date` (`object_date`),
+  KEY `ai_processingtime` (`processingtime`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='for backtracking the vendors information on order, delivery, invoice, etc.';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -457,6 +462,7 @@ CREATE TABLE `aqbasket` (
   `create_items` enum('ordering','receiving','cataloguing') DEFAULT NULL COMMENT 'when items should be created for orders in this basket',
   PRIMARY KEY (`basketno`),
   KEY `booksellerid` (`booksellerid`),
+  KEY `aqbasket_basketname` (`basketname`),
   KEY `basketgroupid` (`basketgroupid`),
   KEY `contractnumber` (`contractnumber`),
   KEY `authorisedby` (`authorisedby`),
@@ -791,6 +797,7 @@ CREATE TABLE `aqinvoices` (
   `message_id` int(11) DEFAULT NULL COMMENT 'foreign key to edifact invoice message',
   PRIMARY KEY (`invoiceid`),
   KEY `aqinvoices_fk_aqbooksellerid` (`booksellerid`),
+  KEY `aqinvoices_invoicenumber` (`invoicenumber`(191)),
   KEY `edifact_msg_fk` (`message_id`),
   KEY `aqinvoices_fk_shipmentcost_budgetid` (`shipmentcost_budgetid`),
   CONSTRAINT `aqinvoices_fk_aqbooksellerid` FOREIGN KEY (`booksellerid`) REFERENCES `aqbooksellers` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,

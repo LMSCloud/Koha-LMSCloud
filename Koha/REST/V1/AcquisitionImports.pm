@@ -50,11 +50,18 @@ sub _columns {
 # Generische List-Implementierung für eine Tabelle.
 # Unterstützt: Pagination (_page, _per_page), Volltextsuche (q),
 # Sortierung (_order_by: +col / -col), optionale Zusatzfilter (key => value).
+#
+# Sonderoptionen:
+#   _extra_select  – zusätzliche Ausdrücke für die SELECT-Liste
+#   _skip_columns  – Spalten, die nicht geladen und nicht durchsucht werden
+#                    (z.B. der große Longtext 'payload'); sie bleiben in
+#                    'columns', damit die Tabelle ihre Spalte behält
 sub _list {
     my ( $self, $table, %opts_and_filter ) = @_;
 
     # Sonderoptionen herausziehen (kein Spaltenname, kein Filter)
     my $extra_select = delete $opts_and_filter{_extra_select} // '';
+    my %skip         = map { $_ => 1 } @{ delete $opts_and_filter{_skip_columns} // [] };
     my %extra_filter = %opts_and_filter;
 
     my $dbh      = C4::Context->dbh;
@@ -78,48 +85,64 @@ sub _list {
         );
     }
 
+    # Nur die Spaltennamen (zum Aufbau der Tabelle im Browser), ohne Abfrage der Daten
+    if ( $self->param('_columns_only') ) {
+        return $self->render(
+            status  => 200,
+            openapi => {
+                total   => 0,         filtered => 0, page => 1, per_page => $per_page,
+                columns => $columns, data     => []
+            }
+        );
+    }
+
+    my @loaded_columns = grep { !$skip{$_} } @$columns;
+
     # WHERE aufbauen
     my ( @conditions, @params );
 
     # Volltextsuche
     if ( $q ne '' ) {
-        push @conditions, '(' . join( ' OR ', map { "`$_` LIKE ?" } @$columns ) . ')';
-        push @params, ("%$q%") x scalar @$columns;
+        push @conditions, '(' . join( ' OR ', map { "`$_` LIKE ?" } @loaded_columns ) . ')';
+        push @params, ("%$q%") x scalar @loaded_columns;
     }
 
     # Zusatzfilter
     for my $key ( sort keys %extra_filter ) {
 
-        # Datumsbereich: _date_from_<spalte> → DATE(`spalte`) >= 'YYYY-MM-DD'
+        # Datumsfilter vergleichen die Spalte direkt statt DATE(`spalte`),
+        # damit ein Index auf der Spalte genutzt werden kann.
+
+        # Datumsbereich: _date_from_<spalte> → `spalte` >= 'YYYY-MM-DD'
         if ( $key =~ /^_date_from_(.+)$/ ) {
             my $col = $1;
             my $val = $extra_filter{$key};
             next unless defined $val && $val =~ /^\d{4}-\d{2}-\d{2}$/;
             next unless grep { $_ eq $col } @$columns;
-            push @conditions, "DATE(`$col`) >= ?";
+            push @conditions, "`$col` >= ?";
             push @params,     $val;
             next;
         }
 
-        # Datumsbereich: _date_to_<spalte> → DATE(`spalte`) <= 'YYYY-MM-DD'
+        # Datumsbereich: _date_to_<spalte> → `spalte` < 'YYYY-MM-DD' + 1 Tag
         if ( $key =~ /^_date_to_(.+)$/ ) {
             my $col = $1;
             my $val = $extra_filter{$key};
             next unless defined $val && $val =~ /^\d{4}-\d{2}-\d{2}$/;
             next unless grep { $_ eq $col } @$columns;
-            push @conditions, "DATE(`$col`) <= ?";
+            push @conditions, "`$col` < ? + INTERVAL 1 DAY";
             push @params,     $val;
             next;
         }
 
-        # Datumsfilter: _date_<spalte> → DATE(`spalte`) = 'YYYY-MM-DD'
+        # Datumsfilter: _date_<spalte> → ganzer Tag 'YYYY-MM-DD'
         if ( $key =~ /^_date_(.+)$/ ) {
             my $col = $1;
             my $val = $extra_filter{$key};
             next unless defined $val && $val =~ /^\d{4}-\d{2}-\d{2}$/;
             next unless grep { $_ eq $col } @$columns;                   # Injection-Schutz
-            push @conditions, "DATE(`$col`) = ?";
-            push @params,     $val;
+            push @conditions, "`$col` >= ? AND `$col` < ? + INTERVAL 1 DAY";
+            push @params,     $val, $val;
             next;
         }
         my $val = $extra_filter{$key};
@@ -142,16 +165,21 @@ sub _list {
         $ord_col = $2;
     }
 
-    # Spaltenname gegen bekannte Spalten prüfen
-    $ord_col = $columns->[0] unless grep { $_ eq $ord_col } @$columns;
+    # Spaltenname gegen bekannte Spalten prüfen; nach ausgelassenen Spalten
+    # (Longtext) wird nicht sortiert.
+    $ord_col = $columns->[0] unless grep { $_ eq $ord_col } @loaded_columns;
 
-    # Zählabfragen
-    my ($total)    = $dbh->selectrow_array("SELECT COUNT(*) FROM `$table`");
-    my ($filtered) = $dbh->selectrow_array( "SELECT COUNT(*) FROM `$table` $where", undef, @params );
+    # Zählabfragen: ohne Filter ist die Gesamtzahl auch die gefilterte Zahl
+    my ($total) = $dbh->selectrow_array("SELECT COUNT(*) FROM `$table`");
+    my ($filtered) =
+        $where
+        ? $dbh->selectrow_array( "SELECT COUNT(*) FROM `$table` $where", undef, @params )
+        : ($total);
 
     # Daten holen
-    my $rows = $dbh->selectall_arrayref(
-        "SELECT *$extra_select FROM `$table` $where ORDER BY `$ord_col` $ord_dir LIMIT ? OFFSET ?",
+    my $select = join( ', ', map { "`$table`.`$_`" } @loaded_columns );
+    my $rows   = $dbh->selectall_arrayref(
+        "SELECT $select$extra_select FROM `$table` $where ORDER BY `$ord_col` $ord_dir LIMIT ? OFFSET ?",
         { Slice => {} },
         @params, $per_page, $offset
     );
@@ -214,37 +242,47 @@ sub list {
         }
     }
 
-    # Correlated subqueries: invoiceid für Rechnungszeilen + basketno für EKZ-Bestellformate
+    # Correlated subqueries: invoiceid für Rechnungszeilen + basketno für EKZ-Bestellformate.
+    # Jede Unterabfrage steht in einem CASE, der sie nur für die passenden
+    # Objektarten ausführt, und sucht über einen Index (aqinvoices.invoicenumber,
+    # aqbasket.basketname, acquisition_import.object_number).
     # invID<nr>: EKZ speichert in aqinvoices nur die nackte Zahl, daher Prefix abstreifen.
-    # Bedingung: nur für object_type='invoice' oder invID-Prefix suchen, nicht für Bestell-/Lieferdaten.
+    # payload wird nicht mitgeladen; has_payload sagt, ob es einen gibt. Der Browser
+    # holt ihn erst beim Anzeigen über GET /acquisitionimports/{id}.
+    $filter{_skip_columns} = ['payload'];
     $filter{_extra_select} =
-          q{, (SELECT invoiceid FROM aqinvoices WHERE invoicenumber =}
-        . q{   CASE WHEN object_number LIKE 'invID%' THEN SUBSTRING(object_number,6) ELSE object_number END}
-        . q{   AND (object_type = 'invoice' OR object_number LIKE 'invID%')}
-        . q{   LIMIT 1) AS invoiceid}
+          q{, (`payload` <> '') AS has_payload}
+        . q{, CASE WHEN object_type = 'invoice' OR object_number LIKE 'invID%' THEN}
+        . q{   (SELECT invoiceid FROM aqinvoices WHERE invoicenumber =}
+        . q{     CASE WHEN object_number LIKE 'invID%' THEN SUBSTRING(object_number,6) ELSE object_number END}
+        . q{    LIMIT 1)}
+        . q{  END AS invoiceid}
         . q{, COALESCE(}
-        . q{    (SELECT basketno FROM aqbasket WHERE basketname =}
+        . q{    CASE WHEN object_number LIKE 'sto.%' OR object_number LIKE 'ser.%'}
+        . q{           OR object_number LIKE 'delID%' OR object_number LIKE 'invID%' THEN}
+        . q{     (SELECT basketno FROM aqbasket WHERE basketname =}
         . q{       CASE}
         . q{         WHEN object_number LIKE 'sto.%'  THEN CONCAT('S-', object_number)}
         . q{         WHEN object_number LIKE 'ser.%'  THEN CONCAT('F-', object_number)}
         . q{         WHEN object_number LIKE 'delID%' THEN CONCAT('L-', SUBSTRING(object_number,6), '/L-', SUBSTRING(object_number,6))}
         . q{         WHEN object_number LIKE 'invID%' THEN CONCAT('R-', SUBSTRING(object_number,6), '/R-', SUBSTRING(object_number,6))}
-        . q{         ELSE NULL}
-        . q{       END LIMIT 1),}
-        . q{    (SELECT basketno FROM aqbasket}
-        . q{     WHERE object_type = 'delivery'}
-        . q{       AND basketname LIKE CONCAT('L-', object_number, '/%')}
-        . q{     ORDER BY basketno DESC LIMIT 1),}
-        . q{    (SELECT aqo2.basketno}
-        . q{     FROM acquisition_import ai2}
-        . q{     JOIN acquisition_import_objects ao2 ON ao2.acquisition_import_id = ai2.object_reference}
-        . q{     JOIN aqorders_items aqoi2 ON aqoi2.itemnumber = ao2.koha_object_id}
-        . q{     JOIN aqorders aqo2 ON aqo2.ordernumber = aqoi2.ordernumber}
-        . q{     WHERE ai2.object_number = acquisition_import.object_number}
-        . q{       AND acquisition_import.object_type = 'delivery'}
-        . q{       AND ai2.rec_type = 'item'}
-        . q{       AND ao2.koha_object = 'item'}
-        . q{     LIMIT 1)}
+        . q{       END LIMIT 1)}
+        . q{    END,}
+        . q{    CASE WHEN object_type = 'delivery' THEN}
+        . q{     (SELECT MAX(basketno) FROM aqbasket}
+        . q{      WHERE basketname LIKE CONCAT('L-', object_number, '/%'))}
+        . q{    END,}
+        . q{    CASE WHEN object_type = 'delivery' THEN}
+        . q{     (SELECT aqo2.basketno}
+        . q{      FROM acquisition_import ai2}
+        . q{      JOIN acquisition_import_objects ao2 ON ao2.acquisition_import_id = ai2.object_reference}
+        . q{      JOIN aqorders_items aqoi2 ON aqoi2.itemnumber = ao2.koha_object_id}
+        . q{      JOIN aqorders aqo2 ON aqo2.ordernumber = aqoi2.ordernumber}
+        . q{      WHERE ai2.object_number = acquisition_import.object_number}
+        . q{        AND ai2.rec_type = 'item'}
+        . q{        AND ao2.koha_object = 'item'}
+        . q{      LIMIT 1)}
+        . q{    END}
         . q{  ) AS basketno};
 
     return $c->_list( 'acquisition_import', %filter );
@@ -453,7 +491,10 @@ sub list_joined {
 
     my ($total) =
         $dbh->selectrow_array( "SELECT COUNT(*) $join_clause WHERE ai.object_number = ?", undef, $object_number );
-    my ($filtered) = $dbh->selectrow_array( "SELECT COUNT(*) $join_clause $where", undef, @params );
+    my ($filtered) =
+        $q ne ''
+        ? $dbh->selectrow_array( "SELECT COUNT(*) $join_clause $where", undef, @params )
+        : ($total);
 
     my $rows = $dbh->selectall_arrayref(
         qq{
@@ -499,10 +540,10 @@ sub list_joined {
                  WHERE ai3.object_number = ai.object_number
                    AND ao3.koha_object = 'item'
                  LIMIT 1),
-                (SELECT b2.basketno FROM aqbasket b2
-                 WHERE ai.object_type = 'delivery'
-                   AND b2.basketname LIKE CONCAT('L-', ai.object_number, '/%')
-                 ORDER BY b2.basketno DESC LIMIT 1)
+                CASE WHEN ai.object_type = 'delivery' THEN
+                    (SELECT MAX(b2.basketno) FROM aqbasket b2
+                     WHERE b2.basketname LIKE CONCAT('L-', ai.object_number, '/%'))
+                END
             ) AS basketno,
             inv.invoiceid AS invoiceid
         $join_clause

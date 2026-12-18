@@ -25,6 +25,11 @@
         in: query
         required: false
         type: string
+      - name: _columns_only
+        in: query
+        required: false
+        type: boolean
+        description: "Nur die Spaltennamen liefern, ohne Daten abzufragen"
       - name: _distinct
         in: query
         required: false
@@ -69,25 +74,25 @@
         required: false
         type: string
         format: date
-        description: "Orderdate from (DATE(object_date) >= value)"
+        description: "Orderdate from (object_date >= value)"
       - name: _date_to_object_date
         in: query
         required: false
         type: string
         format: date
-        description: "Orderdate to (DATE(object_date) <= value)"
+        description: "Orderdate to (object_date on or before value)"
       - name: _date_from_processingtime
         in: query
         required: false
         type: string
         format: date
-        description: "Processing Timestamp from (DATE(processingtime) >= value)"
+        description: "Processing Timestamp from (processingtime >= value)"
       - name: _date_to_processingtime
         in: query
         required: false
         type: string
         format: date
-        description: "Processing Timestamp to (DATE(processingtime) <= value)"
+        description: "Processing Timestamp to (processingtime on or before value)"
     responses:
       "400":
         description: |
@@ -155,6 +160,11 @@
         in: query
         required: false
         type: string
+      - name: _columns_only
+        in: query
+        required: false
+        type: boolean
+        description: "Nur die Spaltennamen liefern, ohne Daten abzufragen"
       - name: object_number
         in: query
         required: false
@@ -270,6 +280,11 @@
         in: query
         required: false
         type: string
+      - name: _columns_only
+        in: query
+        required: false
+        type: boolean
+        description: "Nur die Spaltennamen liefern, ohne Daten abzufragen"
     responses:
       "400":
         description: |

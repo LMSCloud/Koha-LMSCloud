@@ -331,11 +331,12 @@
             return escaped;
         };
 
-        var payloadRenderer = function (data, type) {
+        // The list does not carry the payload (it can be large); has_payload says
+        // whether there is one, and the button loads it when clicked.
+        var payloadRenderer = function (data, type, row) {
             if (type !== "display") return "";
-            if (!data) return "";
-            var safe = String(data).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            return '<button type="button" class="btn btn-xs btn-default payload-btn" data-raw="' + safe + '">' + _("Show") + "</button>";
+            if (!row || !Number(row.has_payload) || row.id === undefined) return "";
+            return '<button type="button" class="btn btn-xs btn-default payload-btn" data-id="' + encodeURIComponent(row.id) + '">' + _("Show") + "</button>";
         };
 
         function showApiError(msg) {
@@ -386,7 +387,7 @@
             delete cleanOpts._hiddenCols;
             delete cleanOpts._noFilterCols;
 
-            return fetch("/api/v1/" + apiEndpoint + "?_per_page=1&_page=1", {
+            return fetch("/api/v1/" + apiEndpoint + "?_columns_only=true", {
                 credentials: "same-origin",
                 headers: { Accept: "application/json" },
             })
@@ -615,7 +616,29 @@
 
         $(document).on("click", ".payload-btn", function (e) {
             e.stopPropagation();
-            var raw = $(this).attr("data-raw");
+            var id = $(this).attr("data-id");
+            if (!id) return;
+            var btn = $(this).prop("disabled", true);
+            fetch("/api/v1/acquisitionimports/" + id, {
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+            })
+                .then(function (r) {
+                    if (!r.ok) throw new Error("HTTP " + r.status);
+                    return r.json();
+                })
+                .then(function (record) {
+                    showPayload(record.payload || "");
+                })
+                .catch(function (err) {
+                    showApiError(err.message);
+                })
+                .finally(function () {
+                    btn.prop("disabled", false);
+                });
+        });
+
+        function showPayload(raw) {
             if (!raw) return;
             var formatted;
             try {
@@ -632,7 +655,7 @@
             }
             document.getElementById("payload-content").textContent = formatted;
             $("#payloadModal").modal("show");
-        });
+        }
 
         $(document).on("click", "#dt-imports tbody tr", function () {
             var objectNumber = $(this).data("object-number");
